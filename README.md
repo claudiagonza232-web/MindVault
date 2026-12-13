@@ -2,8 +2,7 @@
 
 MindVault is a web-based study application. Students can create an account, upload study notes, generate Gemini flashcards and quizzes, submit answers for automatic grading, and receive feedback and study recommendations. If the notes are unrelated or do not provide enough detail, students can choose to add a short Wikipedia topic summary to a generation request.
 
-**Live app:** [
-](https://mindvault-u0qm.onrender.com) 
+**Live app:** [MindVault](https://mindvault-u0qm.onrender.com) 
 
 The project has two main parts:
 
