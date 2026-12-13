@@ -31,6 +31,14 @@ The Express backend serves the frontend and API from the same origin. This allow
 - Quiz records and attempts associated with the signed-in user.
 - Personal Gemini API keys or an optional server-wide Gemini key.
 - Rate limits for authentication, AI generation, and quiz submissions.
+- Six-digit password recovery codes delivered through the Brevo HTTPS API.
+- Ability to retake previously completed quizzes without generating new questions.
+- Saved Quizzes section for accessing previously generated quizzes.
+- Ability to permanently delete saved quizzes.
+- Ability to delete individual quiz history entries.
+- Ability to clear all quiz history while preserving saved quizzes.
+- Automatic dashboard statistics updates after quiz or history deletion.
+- Confirmation messages before permanently deleting user data.
 
 ---
 
@@ -131,9 +139,9 @@ Backend/
 | File | Purpose |
 |---|---|
 | `Backend/server.js` | Configures Express, Helmet, request parsing, MongoDB sessions, API routes, health check, static frontend serving, and startup. |
-| `Backend/routes/auth.js` | Account creation, login, password reset, current-user lookup, logout, and authentication rate limits. |
+| `Backend/routes/auth.js` | Handles account registration, login, logout, session validation, six-digit email password recovery, password reset, and authentication rate limits. |
 | `Backend/routes/notes.js` | Lists, uploads, extracts text from, and deletes the signed-in user's notes. |
-| `Backend/routes/ai.js` | Generates and saves flashcards and quizzes, checks ownership, grades answers, and returns history and progress. |
+| `Backend/routes/ai.js` | Generates and saves flashcards and quizzes, validates ownership, grades answers, retrieves saved quizzes, supports quiz retakes, manages quiz deletion and attempt history, and returns dashboard progress. |
 | `Backend/services/geminiService.js` | Sends schema-constrained Gemini requests, validates generated content, and performs optional Wikipedia research. |
 | `Backend/utils/aiValidation.js` | Validates generation preferences, selected note input, and quiz answers. |
 | `Backend/models/User.js` | User credentials and hashed password-reset token fields. |
@@ -146,6 +154,27 @@ Backend/
 | `Backend/services/recoveryCodes.js` | Supports account recovery and verification code handling. |
 
 Uploaded files are processed in memory. The backend stores extracted note text, not the original file. Uploads are limited to 4 MB and extracted note text to 120,000 characters. Scanned PDFs need OCR before upload.
+
+## Backend Development Contributions 
+
+As the backend developer, I focused on account management,
+database integration, email delivery, account recovery,
+and quiz management functionality.
+
+- Developing account registration and login functionality.
+- Implementing secure password hashing using bcryptjs.
+- Integrating MongoDB for user accounts and persistent sessions.
+- Troubleshooting password recovery and email delivery issues.
+- Integrating Brevo's HTTPS API to deliver recovery emails.
+- Implementing six-digit password recovery codes with
+  expiration and attempt limits.
+- Restoring the Retake Quiz functionality.
+- Implementing saved quiz deletion and quiz history management.
+- Ensuring users can only access and delete their own quizzes.
+- Updating dashboard statistics after deleting quiz attempts.
+- Developing automated backend tests.
+- Resolving GitHub merge conflicts and supporting deployment
+  through Render.
 
 ---
 
@@ -161,6 +190,20 @@ Uploaded files are processed in memory. The backend stores extracted note text, 
 6. Protected pages check `/api/auth/me` before showing account-specific features. If optional email login verification is enabled, the user must first complete that verification before receiving an authenticated session.
 
 Forgot Password sends a six-digit recovery code through the configured email provider (Brevo is the tested HTTPS option). Saved backup codes provide an alternative recovery method. Legacy password-reset links are single-use and expire after 30 minutes; only the reset-token hash is stored in MongoDB. See Account recovery and optional email login verification below.
+
+### How to recover your password
+
+If you forget your MindVault password:
+
+1. Open the MindVault login page.
+2. Select Forgot Password.
+3. Enter the email address associated with your account.
+4. Check your email for a six-digit recovery code.
+5. Enter the recovery code on the recovery page.
+6. Create and confirm your new password.
+7. Return to the login page and sign in using your new password.
+
+Recovery codes expire after 10 minutes and allow a maximum of five verification attempts. Each successful recovery code can only be used once. If the email does not arrive, check your spam or junk folder and confirm that you entered the correct registered email. MindVault uses Brevo's HTTPS API to deliver recovery emails. Users do not need their own Brevo account or API key.
 
 ### AI quiz generation
 
@@ -178,6 +221,71 @@ Flashcards use the same note ownership, relevance assessment, optional research,
 ### Quiz grading and feedback
 
 The student submits one selected option for each question. The backend validates the answers, grades them against the stored answer key, records the attempt, and returns the score and answer review. Gemini provides feedback and recommendations when available; if that optional request fails, the calculated grade and fallback recommendations are still returned.
+
+### Retaking a previous quiz
+
+MindVault allows students to retake previously generated
+quizzes without requesting new questions from Gemini.
+
+To retake a quiz:
+
+1. Log into your MindVault account.
+2. Navigate to the Dashboard.
+3. Open Quiz History or Saved Quizzes.
+4. Find the quiz you want to retake.
+5. Select Retake Quiz.
+6. Answer the questions and submit the quiz.
+
+Each retake creates a separate attempt. Previous scores remain saved so students can track their improvement over time. Retaking a saved quiz does not require Gemini to generate another set of questions.
+
+### Managing saved quizzes and quiz history
+
+Students can manage their saved quizzes and previous attempts
+directly from the Dashboard.
+
+#### Delete a saved quiz
+
+1. Navigate to the Saved Quizzes section.
+2. Find the quiz you want to remove.
+3. Select Delete Quiz.
+4. Confirm the deletion.
+
+Deleting a saved quiz permanently removes its questions
+and all associated quiz attempts.
+
+#### Delete an individual history entry
+
+1. Navigate to Quiz History.
+2. Find the quiz attempt you want to remove.
+3. Select Delete History Entry.
+4. Confirm the deletion.
+
+This removes only the selected attempt. The saved quiz
+and its other attempts remain available.
+
+#### Clear all quiz history
+
+1. Navigate to Quiz History.
+2. Select Clear All History.
+3. Confirm the action.
+
+This removes previous quiz scores and attempts while
+preserving saved quizzes for future practice.
+
+#### Quiz management options
+
+| Action | Saved quiz preserved | Previous attempts preserved |
+|---|---|---|
+| Retake Quiz | Yes | Yes |
+| Delete History Entry | Yes | Except the selected attempt |
+| Clear All History | Yes | No |
+| Delete Quiz | No | No |
+
+Dashboard statistics automatically update after deletion.
+
+All deletion actions require confirmation and are permanent.
+Users can only manage quizzes and attempts belonging to
+their own accounts.
 
 ---
 
@@ -290,6 +398,28 @@ npm start
 
 The server connects to MongoDB before it starts listening. When startup succeeds, it prints a message showing the local URL.
 
+### Backend testing coverage
+
+The backend test suite includes coverage for:
+
+- Authentication and password recovery.
+- Brevo HTTPS email integration.
+- Recovery code validation and expiration.
+- Quiz generation and answer validation.
+- Quiz grading and history retrieval.
+- Retrieving saved quizzes for retaking.
+- Quiz ownership validation.
+- Saved quiz deletion.
+- Individual quiz attempt deletion.
+- Clearing quiz history while preserving saved quizzes.
+- Protection against outdated history deletion requests.
+
+Password recovery was successfully tested locally, including
+email delivery to multiple recipients. Quiz retake and
+deletion functionality were also tested locally.
+
+Automated tests should be rerun after code changes,
+and features should be verified on the deployed website.
 ## 6. Open the website
 
 Open a browser and visit:
@@ -337,6 +467,8 @@ Authentication routes are mounted at `/api/auth`.
 | `POST` | `/api/auth/reset-password` | Set a password using a valid reset token. |
 | `GET` | `/api/auth/me` | Return the signed-in user. |
 | `POST` | `/api/auth/logout` | Destroy the session and clear its cookie. |
+| `POST` | `/api/auth/request-recovery-code` | Request a six-digit password recovery code by email. |
+| `POST` | `/api/auth/recover-with-email-code` | Verify the recovery code and securely update the user's password. |
 
 Signup validation requires a 3–30 character username using letters, numbers, or underscores; an email address up to 254 characters; and a password of at least 8 characters and no more than 72 UTF-8 bytes. Authentication and password-reset routes are rate-limited.
 
@@ -380,8 +512,20 @@ The response includes quiz and question IDs, question text, answer options, topi
 
 | Method | Endpoint | Purpose |
 |---|---|---|
-| `GET` | `/api/ai/quizzes/history` | Return up to 100 recent attempts and the best score. |
-| `GET` | `/api/ai/quizzes/progress` | Return attempt count, average score, and latest recommendations. |
+| `GET` | `/api/ai/quizzes/history` | Retrieve recent quiz attempts and the best score. |
+| `GET` | `/api/ai/quizzes/progress` | Retrieve attempt count, average score, and recommendations. |
+| `GET` | `/api/ai/quizzes/saved` | Retrieve saved quizzes belonging to the signed-in user. |
+| `GET` | `/api/ai/quizzes/:quizId/retake` | Retrieve saved quiz questions without exposing the answer key. |
+| `DELETE` | `/api/ai/quizzes/:quizId` | Permanently delete an owned quiz and its associated attempts. |
+| `DELETE` | `/api/ai/quizzes/:quizId/attempts/:attemptIndex?version=VERSION` | Delete an individual quiz attempt using its index and history version. |
+| `DELETE` | `/api/ai/quizzes/history` | Clear all quiz attempts while preserving saved quizzes. |
+
+All quiz management endpoints require an authenticated
+session and validate quiz ownership.The history endpoint provides the attempt index and history
+version needed to safely delete an individual attempt.
+
+No additional MongoDB collections are required for quiz
+management functionality.
 
 ## Generate and retrieve flashcards
 
@@ -536,3 +680,47 @@ BREVO_FROM_NAME=MindVault
 ```
 
 Keep `APP_URL` set to the actual application origin and `EMAIL_LOGIN_VERIFICATION=false` until recovery and login have been tested. To test transport directly from the Backend directory, set `TEST_EMAIL` to a consenting recipient, then run `node scripts/testEmailDelivery.js`. Check the Brevo transactional logs and recipient inbox. Never publish API keys, recovery codes, or `.env` files. No database or account is needed for this direct test.
+
+### Troubleshooting email delivery
+
+If password recovery emails work locally but do not arrive
+on the deployed website, check the Render configuration.
+
+1. Sign into the Render dashboard.
+2. Select the MindVault web service.
+3. Open Environment.
+4. Confirm that EMAIL_PROVIDER is set to brevo.
+5. Confirm that BREVO_API_KEY contains a valid API key.
+6. Confirm that BREVO_FROM_EMAIL is a verified Brevo sender.
+7. Confirm that APP_URL matches the deployed website.
+8. Save the environment changes, rebuild, and deploy.
+9. Test password recovery on the deployed website.
+
+Check Render logs and Brevo transactional email logs if
+delivery problems continue. Local .env files are not transferred to GitHub or Render.
+Production environment variables must be configured separately.
+Never expose API keys, database passwords, session secrets,
+or recovery codes in GitHub commits.
+
+### Backend testing coverage
+
+The backend test suite includes coverage for:
+
+- Authentication and password recovery.
+- Brevo HTTPS email integration.
+- Recovery code validation and expiration.
+- Quiz generation and answer validation.
+- Quiz grading and history retrieval.
+- Retrieving saved quizzes for retaking.
+- Quiz ownership validation.
+- Saved quiz deletion.
+- Individual quiz attempt deletion.
+- Clearing quiz history while preserving saved quizzes.
+- Protection against outdated history deletion requests.
+
+Password recovery was successfully tested locally, including
+email delivery to multiple recipients. Quiz retake and
+deletion functionality were also tested locally.
+
+Automated tests should be rerun after code changes,
+and features should be verified on the deployed website.
