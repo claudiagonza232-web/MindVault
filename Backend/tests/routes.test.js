@@ -345,6 +345,7 @@ test('quiz history endpoint returns recent attempts and the best score for the s
 
         return [{
             attempts: [{
+                quizId: '507f1f77bcf86cd799439012',
                 topic: 'Database Systems',
                 difficulty: 'medium',
                 score: 80,
@@ -367,6 +368,7 @@ test('quiz history endpoint returns recent attempts and the best score for the s
             assert.deepEqual(response.body, {
                 success: true,
                 attempts: [{
+                    quizId: '507f1f77bcf86cd799439012',
                     topic: 'Database Systems',
                     difficulty: 'medium',
                     score: 80,
@@ -386,9 +388,49 @@ test('quiz history endpoint returns recent attempts and the best score for the s
                 capturedPipeline[2].$facet.attempts[1].$limit,
                 100
             );
+            assert.deepEqual(capturedPipeline[2].$facet.attempts[2].$project.quizId, { $toString: '$_id' });
         });
     } finally {
         Quiz.aggregate = originalAggregate;
     }
 });
 
+test('retake endpoint returns only owned quiz questions without answer keys or attempts', async () => {
+    const originalFindOne = Quiz.findOne;
+    const quizId = '507f1f77bcf86cd799439012';
+    const otherQuizId = '507f1f77bcf86cd799439013';
+    const questionId = '507f1f77bcf86cd799439014';
+    const queries = [];
+    Quiz.findOne = async (query) => {
+        queries.push(query);
+        if (query._id !== quizId || query.userId !== TEST_USER_ID) return null;
+        return {
+            _id: new mongoose.Types.ObjectId(quizId),
+            title: 'Practice', topic: 'Databases', difficulty: 'easy', sources: [],
+            questions: [{ _id: new mongoose.Types.ObjectId(questionId), question: 'What is SQL?',
+                options: ['A', 'B', 'C', 'D'], topic: 'SQL', correctAnswer: 0, explanation: 'Private answer' }],
+            attempts: [{ score: 100 }]
+        };
+    };
+    try {
+        await withTestServer(async (baseUrl) => {
+            const response = await requestJson(`${baseUrl}/api/ai/quizzes/${quizId}/retake`);
+            assert.equal(response.status, 200);
+            assert.deepEqual(response.body, { success: true, quiz: {
+                id: quizId, title: 'Practice', topic: 'Databases', difficulty: 'easy',
+                questionCount: 1, sources: [], questions: [{ id: questionId,
+                    question: 'What is SQL?', options: ['A', 'B', 'C', 'D'], topic: 'SQL' }]
+            } });
+            const missing = await requestJson(`${baseUrl}/api/ai/quizzes/${otherQuizId}/retake`);
+            assert.equal(missing.status, 404);
+            const invalid = await requestJson(`${baseUrl}/api/ai/quizzes/invalid/retake`);
+            assert.equal(invalid.status, 400);
+            assert.deepEqual(queries, [
+                { _id: quizId, userId: TEST_USER_ID },
+                { _id: otherQuizId, userId: TEST_USER_ID }
+            ]);
+        });
+    } finally {
+        Quiz.findOne = originalFindOne;
+    }
+});
