@@ -795,7 +795,8 @@ button:disabled{
     margin-bottom: 25px;
 }
 
-#quiz-history-list {
+#quiz-history-list,
+#saved-quiz-list {
     display: flex;
     flex-direction: column;
     gap: 15px;
@@ -874,3 +875,15 @@ button:disabled{
 /* Recovery controls remain hidden until needed, including on auth forms. */
 [hidden] { display: none !important; }
 .backup-codes-output { white-space: pre-wrap; overflow-wrap: anywhere; user-select: all; line-height: 1.9; font-size: 0.85rem; padding: 0.75rem; border: 1px solid currentColor; border-radius: 8px; }
+
+/* Quiz management controls */
+.history-delete {
+    border-color: #b42318;
+    color: #b42318;
+}
+.history-delete:hover:not(:disabled) {
+    background: #fff1f0;
+}
+#clear-quiz-history, #quiz-management-message {
+    margin-bottom: 12px;
+}

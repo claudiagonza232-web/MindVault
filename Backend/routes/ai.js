@@ -483,7 +483,7 @@ router.get('/quizzes/history', requireLogin, async (req, res) => {
         const userId = new mongoose.Types.ObjectId(req.session.userId);
         const [history] = await Quiz.aggregate([
             { $match: { userId } },
-            { $unwind: '$attempts' },
+            { $unwind: { path: '$attempts', includeArrayIndex: 'attemptIndex' } },
             {
                 $facet: {
                     attempts: [
@@ -493,6 +493,8 @@ router.get('/quizzes/history', requireLogin, async (req, res) => {
                             $project: {
                                 _id: 0,
                                 quizId: { $toString: '$_id' },
+                                attemptIndex: 1,
+                                historyVersion: { $ifNull: ['$__v', 0] },
                                 topic: '$topic',
                                 difficulty: '$difficulty',
                                 score: '$attempts.score',
@@ -515,6 +517,75 @@ router.get('/quizzes/history', requireLogin, async (req, res) => {
             attempts: history?.attempts || [],
             bestScore: history?.bestScore?.[0]?.score ?? null
         });
+    } catch (error) {
+        return sendAiError(res, error);
+    }
+});
+
+// Saved questions remain available even when their attempt history is cleared.
+router.get('/quizzes/saved', requireLogin, async (req, res) => {
+    try {
+        const quizzes = await Quiz.find({ userId: req.session.userId })
+            .select('title topic difficulty createdAt').sort({ createdAt: -1 }).lean();
+        return res.json({ success: true, quizzes });
+    } catch (error) {
+        return sendAiError(res, error);
+    }
+});
+
+// Clear scores and feedback, not the saved questions.
+router.delete('/quizzes/history', requireLogin, async (req, res) => {
+    try {
+        await Quiz.updateMany({ userId: req.session.userId, 'attempts.0': { $exists: true } },
+            { $set: { attempts: [] }, $inc: { __v: 1 } });
+        return res.json({ success: true });
+    } catch (error) {
+        return sendAiError(res, error);
+    }
+});
+
+// Attempts have no individual IDs. Use the saved array index and document version
+// so a stale history page cannot silently remove a different attempt.
+router.delete('/quizzes/:quizId/attempts/:attemptIndex', requireLogin, async (req, res) => {
+    const { quizId, attemptIndex } = req.params;
+    const index = Number(attemptIndex);
+    const version = Number(req.query.version);
+    if (!mongoose.isObjectIdOrHexString(quizId) || !/^\d+$/.test(attemptIndex) ||
+        typeof req.query.version !== 'string' || !/^\d+$/.test(req.query.version) ||
+        !Number.isSafeInteger(index) || !Number.isSafeInteger(version)) {
+        return res.status(400).json({ success: false, message: 'Invalid history entry.' });
+    }
+    try {
+        const filter = { _id: quizId, userId: req.session.userId,
+            [`attempts.${index}`]: { $exists: true },
+            ...(version === 0 ? { $or: [{ __v: 0 }, { __v: { $exists: false } }] } : { __v: version }) };
+        const quiz = await Quiz.findOne(filter).select('attempts').lean();
+        if (!quiz) {
+            return res.status(409).json({ success: false, message: 'History entry is unavailable or changed. Refresh and try again.' });
+        }
+        // Compare the version again on write, so concurrent deletions cannot shift the index.
+        const remaining = quiz.attempts.filter((_attempt, i) => i !== index);
+        const result = await Quiz.updateOne(filter, { $set: { attempts: remaining }, $inc: { __v: 1 } });
+        if (!result.matchedCount) {
+            return res.status(409).json({ success: false, message: 'History entry is unavailable or changed. Refresh and try again.' });
+        }
+        return res.json({ success: true });
+    } catch (error) {
+        return sendAiError(res, error);
+    }
+});
+
+// Permanently delete only the signed-in user's quiz and its embedded attempts.
+router.delete('/quizzes/:quizId', requireLogin, async (req, res) => {
+    if (!mongoose.isObjectIdOrHexString(req.params.quizId)) {
+        return res.status(400).json({ success: false, message: 'Invalid quiz ID.' });
+    }
+    try {
+        const result = await Quiz.deleteOne({ _id: req.params.quizId, userId: req.session.userId });
+        if (!result.deletedCount) {
+            return res.status(404).json({ success: false, message: 'Quiz not found.' });
+        }
+        return res.json({ success: true });
     } catch (error) {
         return sendAiError(res, error);
     }
