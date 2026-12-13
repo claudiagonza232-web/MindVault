@@ -1,126 +1,126 @@
 # MindVault
 
-MindVault is a web-based study application. Students can create an account, upload study notes, generate Gemini flashcards and quizzes grounded in their notes and web research, submit answers for automatic grading, and receive feedback and study recommendations.
+MindVault is a web-based study application. Students can create an account, upload study notes, generate Gemini flashcards and quizzes, submit answers for automatic grading, and receive feedback and study recommendations. If the notes are unrelated or do not provide enough detail, students can choose to add a short Wikipedia topic summary to a generation request.
 
-The project is split into two main parts:
+**Live app:** [Open MindVault](https://your-service-name.onrender.com) <!-- Replace with the public URL from the Render dashboard. -->
 
-- **Frontend:** HTML, CSS, and browser JavaScript that provide the pages and interactive study experience.
-- **Backend:** Node.js and Express routes that handle accounts, sessions, MongoDB storage, quiz generation, grading, and Gemini API communication.
+The project has two main parts:
 
-The Express backend serves the frontend files from the `Frontend` directory. During local development, open the application through `http://localhost:3000` so the browser and API use the same origin and session cookies work correctly.
+- **Frontend:** Static HTML pages, shared CSS, and browser JavaScript provide the account and study experience.
+- **Backend:** Node.js and Express handle accounts, sessions, MongoDB storage, note processing, Gemini requests, and quiz grading.
+
+The Express backend serves the frontend and API from the same origin. This allows browser requests to use the app's session cookie.
 
 ---
 
 ## Features
 
-- Account registration, login, and email-based password reset.
-- Password hashing with `bcryptjs`.
-- MongoDB-backed login sessions.
+- Account registration, login, email-based password recovery, and saved backup recovery codes.
+- Optional six-digit email login verification (disabled by default).
+- Password hashing with `bcryptjs` and MongoDB-backed login sessions.
 - Protected dashboard, flashcard, and AI quiz pages.
-- Private PDF, TXT, and Markdown note uploads saved in MongoDB; text is extracted from text-based PDFs.
-- Saved AI flashcard sets with reveal, previous, next, review progress, and cited web sources.
-- AI-generated multiple-choice quizzes based on selected notes and sourced web research.
-- Easy, medium, and hard quiz difficulty.
-- Five, ten, or fifteen questions per quiz.
-- Structured Gemini JSON responses and server-side validation.
-- Correct answers and explanations remain on the server until the student submits the quiz.
-- Automatic grading, answer review, AI-generated feedback, weak-topic identification, and recommendations.
-- Quiz records and attempts stored in MongoDB and associated with the signed-in user.
-- Option for students to provide their own Gemini API key on the AI Quizzes page.
-- Optional server-wide Gemini API key as a fallback.
-- Rate limits for signup, login, AI study set generation, and quiz submission.
-- Automated tests for request and answer validation, Gemini prompts and response validation, API-key selection, retry behavior, password-reset token handling, and quiz history.
+- Private PDF, TXT, and Markdown note uploads. Text is extracted from text-based PDFs and stored in MongoDB.
+- Saved AI flashcard sets with reveal, previous, next, review progress, and cited sources.
+- AI-generated multiple-choice quizzes with easy, medium, and hard difficulty.
+- Five, ten, or fifteen cards per flashcard set and questions per quiz.
+- Note relevance and sufficiency checks before content generation.
+- Optional, student-approved Wikipedia research when notes are insufficient or off-topic.
+- Server-side validation of Gemini's structured responses.
+- Correct quiz answers remain on the server until the student submits the quiz.
+- Automatic grading, answer review, explanations, feedback, weak-topic identification, and recommendations.
+- Quiz records and attempts associated with the signed-in user.
+- Personal Gemini API keys or an optional server-wide Gemini key.
+- Rate limits for authentication, AI generation, and quiz submissions.
+
+---
 
 ## Technology Stack
 
 ### Frontend
 
-- HTML5
-- CSS3
-- JavaScript (browser)
-- Fetch API for communicating with the backend
+- HTML5 and CSS3
+- Browser JavaScript and Fetch API
 - Browser `sessionStorage` for the personal Gemini key and flashcard review progress
 
 ### Backend
 
-- Node.js 20.19 or later
-- Express 5
-- MongoDB Atlas or another MongoDB deployment
-- Mongoose
-- `express-session` and `connect-mongo`
+- Node.js 20.19 or later and Express 5
+- MongoDB and Mongoose
+- `express-session` and `connect-mongo` for persistent sessions
 - `bcryptjs` for password hashing
 - `express-rate-limit` for request rate limiting
-- `multer` and `pdf-parse` for bounded note uploads and text extraction
+- `multer` and `pdf-parse` for bounded uploads and text extraction
 - `helmet` for HTTP security headers
 - `dotenv` for environment variables
+- Brevo HTTPS API for email recovery and optional login verification; Resend HTTPS and Nodemailer SMTP are supported alternatives.
 
 ### AI integration
 
-- Google Gemini Developer API (Interactions and `generateContent` REST endpoints)
-- Node.js built-in `fetch`; this project does **not** use the `@google/genai` npm SDK
-- JSON response formatting and server-side validation
+- Google Gemini Developer API `generateContent` REST endpoint
+- Node.js built-in `fetch`; the project does not use the `@google/genai` npm SDK
+- Schema-constrained JSON responses with server-side validation
+- Wikipedia's public API for optional research after the student approves it
 
-By default, MindVault searches Wikipedia's public API for relevant page extracts, then sends the student's notes and retrieved research to Gemini `generateContent` for schema-constrained JSON. This keeps free API keys from making a paid-only Google Search grounding request. Operators with a paid Gemini API project can opt into Google Search grounding by setting `GEMINI_GOOGLE_SEARCH_ENABLED=true`; MindVault falls back to Wikipedia if Google Search is unavailable. The user's notes and Gemini key are never sent to Wikipedia. Generated sources are saved with each study set and shown to the student. See [Google's current pricing](https://ai.google.dev/gemini-api/docs/pricing), [Google Search grounding](https://ai.google.dev/gemini-api/docs/google-search), and [MediaWiki search](https://www.mediawiki.org/wiki/API:Search).
+Gemini assesses the submitted notes and generates study content in a model request. When the student approves additional research, MindVault retrieves relevant Wikipedia page extracts using only the requested topic, then provides the research summary and notes to Gemini. The generated set includes source links.
 
 ---
 
 # Frontend
 
-The frontend is located in the `Frontend/` directory. It is a collection of static HTML pages that share one stylesheet and one JavaScript file.
+The frontend is in `Frontend/`. Its HTML pages share `style.css` and `script.js`.
 
 ## Frontend pages
 
 | File | Purpose |
 |---|---|
-| `Frontend/index.html` | Public landing page describing MindVault and linking to sign-up and login. |
-| `Frontend/signup.html` | Registration form for username, email, password, and password confirmation. |
-| `Frontend/login.html` | Login form for existing users. |
-| `Frontend/forgot-password.html` | Form to request a password-reset email. |
-| `Frontend/reset-password.html` | Form to choose a new password from a valid reset link. |
-| `Frontend/dashboard.html` | Signed-in student's dashboard with their username, saved-note count, quiz attempt count, average score, best score, and most recent recommendation. |
-| `Frontend/flashcards.html` | Note upload, AI flashcard generation, saved sets, review progress, and web sources. |
-| `Frontend/quiz.html` | Note upload, grounded quiz generation, answer submission, grading, feedback, and sources. |
+| `Frontend/index.html` | Public landing page with links to sign-up and login. |
+| `Frontend/signup.html` | Account registration form. |
+| `Frontend/login.html` | Login form. |
+| `Frontend/forgot-password.html` | Password recovery request form. |
+| `Frontend/reset-password.html` | Set a new password from a legacy reset link. |
+| `Frontend/recovery.html` | Account recovery using email or a saved backup code. |
+| `Frontend/account-security.html` | Manage backup recovery codes. |
+| `Frontend/dashboard.html` | Username, saved-note count, quiz progress, scores, and history. |
+| `Frontend/flashcards.html` | Note library, flashcard generation, saved sets, sources, and review. |
+| `Frontend/quiz.html` | Quiz generation, answer submission, grading, and review. |
 
 ## Frontend supporting files
 
 | File | Purpose |
 |---|---|
-| `Frontend/script.js` | Shared browser logic. Handles flashcards, account and password-reset requests, session checks on protected pages, API requests, personal Gemini key storage, quiz generation, answer submission, result display, dashboard data, and logout. |
-| `Frontend/style.css` | Shared styling for navigation, landing page, forms, dashboard, flashcards, AI quiz, answer review, API-key settings, and responsive layouts. |
+| `Frontend/script.js` | Sends API requests; handles sessions, notes, flashcards, quizzes, dashboard data, Gemini keys, and account forms. |
+| `Frontend/style.css` | Shared styling for navigation, forms, dashboard, flashcards, quizzes, and responsive layouts. |
 
-## Frontend behavior and data notes
-
-- The frontend sends backend requests with `credentials: "include"` so the browser sends and receives the Express session cookie.
-- The dashboard, flashcard, and quiz pages call `/api/auth/me`. A user without a valid session is redirected to the login page.
-- Uploaded notes and AI flashcard sets are stored in MongoDB and scoped to the signed-in user. Review progress is stored in the current browser tab.
-- Dashboard quiz count, average score, best score, history, and most recent recommendation are loaded from MongoDB. The saved-note count comes from the signed-in user's notes.
-- The personal Gemini key is stored in the current tab's `sessionStorage`. It is sent only with requests to `/api/ai/` in the `x-gemini-api-key` request header, and is not stored in a user record, quiz record, or server-side session.
+The frontend sends requests with `credentials: "include"` to use the Express session cookie. Protected pages check `/api/auth/me` and redirect to login when no valid session exists. Personal Gemini keys are attached only to `/api/ai/` requests in the `x-gemini-api-key` header. Flashcard review progress is kept in the current browser tab.
 
 ---
 
 # Backend
 
-The backend is located in `Backend/`. It starts the Express application, connects to MongoDB, configures sessions, exposes authentication and AI endpoints, and serves the frontend files.
+The backend is in `Backend/`. It connects to MongoDB before listening, configures Express sessions and security middleware, serves the frontend, and mounts authentication, note, and AI routes.
 
 ## Backend folder structure
 
 ```text
 Backend/
 ├── models/
-│   ├── User.js
-│   └── Quiz.js
+│   ├── FlashcardSet.js
+│   ├── Note.js
+│   ├── Quiz.js
+│   └── User.js
 ├── routes/
+│   ├── ai.js
 │   ├── auth.js
-│   └── ai.js
+│   └── notes.js
 ├── scripts/
-│   └── createTestAccount.js
+│   ├── createTestAccount.js
+│   └── testEmailDelivery.js
 ├── services/
-│   └── geminiService.js
-├── tests/
-│   └── aiValidation.test.js
+│   ├── emailService.js
+│   ├── geminiService.js
+│   └── recoveryCodes.js
 ├── utils/
 │   └── aiValidation.js
-├── .gitignore
 ├── package.json
 ├── package-lock.json
 └── server.js
@@ -130,57 +130,54 @@ Backend/
 
 | File | Purpose |
 |---|---|
-| `Backend/server.js` | Loads environment variables, configures Express, Helmet, JSON/form parsing, session middleware, MongoDB session storage, API routes, health endpoint, static frontend serving, and error handling. It connects to MongoDB before starting the HTTP server. |
-| `Backend/routes/auth.js` | Implements account creation, login, password reset, current-user lookup, and logout. It validates input, hashes passwords and reset tokens, regenerates the session ID on login, and rate-limits authentication requests. |
-| `Backend/routes/ai.js` | Implements authenticated quiz and flashcard generation, saves each user's sets, grades quiz answers, and records feedback and attempts. |
-| `Backend/routes/notes.js` | Lists, extracts, saves, and deletes the signed-in user's uploaded notes. |
-| `Backend/models/User.js` | Defines user credentials, optional hashed password-reset tokens and expiry, and timestamps. |
-| `Backend/models/Note.js` | Stores extracted note text and associates it with its owner. |
-| `Backend/models/FlashcardSet.js` | Stores generated flashcards, difficulty, ownership, and web sources. |
-| `Backend/models/Quiz.js` | Defines quiz documents, questions, server-side answer keys, explanations, topics, and quiz attempts. Each quiz is associated with its owning user. |
-| `Backend/services/geminiService.js` | Searches current web sources through Gemini, generates schema-constrained quizzes and cards, and generates quiz feedback. |
-| `Backend/utils/aiValidation.js` | Validates quiz and flashcard generation input and submitted answers before AI generation or grading. |
-| `Backend/scripts/createTestAccount.js` | Creates the required course demo account or resets its password if the username already exists. |
-| `Backend/tests/aiValidation.test.js` | Automated tests for validation and the Gemini request/response handling. Gemini network calls are mocked in these tests. |
-| `Backend/tests/routes.test.js` | Route tests for password reset and quiz history using mocked database and email-provider calls. |
-| `Backend/package.json` | Lists backend dependencies and the `start`, `dev`, `test`, and `seed:test-account` scripts. |
+| `Backend/server.js` | Configures Express, Helmet, request parsing, MongoDB sessions, API routes, health check, static frontend serving, and startup. |
+| `Backend/routes/auth.js` | Account creation, login, password reset, current-user lookup, logout, and authentication rate limits. |
+| `Backend/routes/notes.js` | Lists, uploads, extracts text from, and deletes the signed-in user's notes. |
+| `Backend/routes/ai.js` | Generates and saves flashcards and quizzes, checks ownership, grades answers, and returns history and progress. |
+| `Backend/services/geminiService.js` | Sends schema-constrained Gemini requests, validates generated content, and performs optional Wikipedia research. |
+| `Backend/utils/aiValidation.js` | Validates generation preferences, selected note input, and quiz answers. |
+| `Backend/models/User.js` | User credentials and hashed password-reset token fields. |
+| `Backend/models/Note.js` | Extracted note text, filename, title, and owner ID. |
+| `Backend/models/FlashcardSet.js` | Saved flashcards, difficulty, owner ID, and sources. |
+| `Backend/models/Quiz.js` | Quiz questions, server-side answer keys, sources, and attempts. |
+| `Backend/scripts/createTestAccount.js` | Creates or resets the course demo account. |
+| `Backend/scripts/testEmailDelivery.js` | Tests configured email delivery independently of the database. |
+| `Backend/services/emailService.js` | Sends email through Brevo, Resend, or SMTP. |
+| `Backend/services/recoveryCodes.js` | Supports account recovery and verification code handling. |
+
+Uploaded files are processed in memory. The backend stores extracted note text, not the original file. Uploads are limited to 4 MB and extracted note text to 120,000 characters. Scanned PDFs need OCR before upload.
+
+---
 
 ## How the frontend and backend work together
 
 ### Account registration and login
 
-1. A student enters account information in `signup.html` or `login.html`.
-2. `Frontend/script.js` sends the form data to the appropriate `/api/auth/` endpoint using `fetch`.
-3. `Backend/routes/auth.js` validates the information and uses MongoDB to create or find the user.
-4. Passwords are stored as bcrypt hashes, not plain text.
-5. After successful login, Express creates a session and the browser receives the `studytrack.sid` session cookie.
-6. Protected pages call `/api/auth/me` to verify the session.
-7. Password reset links are single-use and expire after 30 minutes. Only the token hash is stored in MongoDB; email delivery uses the configured Resend sender.
+1. A student submits the sign-up or login form.
+2. `Frontend/script.js` sends the request to `/api/auth/`.
+3. `Backend/routes/auth.js` validates the input and reads or writes the user in MongoDB.
+4. Passwords are stored as bcrypt hashes.
+5. On successful login, Express creates a session and sends the `studytrack.sid` cookie.
+6. Protected pages check `/api/auth/me` before showing account-specific features. If optional email login verification is enabled, the user must first complete that verification before receiving an authenticated session.
+
+Forgot Password sends a six-digit recovery code through the configured email provider (Brevo is the tested HTTPS option). Saved backup codes provide an alternative recovery method. Legacy password-reset links are single-use and expire after 30 minutes; only the reset-token hash is stored in MongoDB. See Account recovery and optional email login verification below.
 
 ### AI quiz generation
 
-1. The student uploads notes or selects saved notes and enters a topic on `quiz.html`.
-2. The backend checks note ownership, loads the selected note text, and combines it with optional extra notes.
-3. `Backend/routes/ai.js` checks that the user is signed in and validates the request.
-4. By default, the service searches public Wikipedia page extracts using only the topic. If the operator enables Gemini Search grounding, it tries Google Search first and falls back to Wikipedia when unavailable. Notes are not sent to Wikipedia.
-5. The service sends notes and sourced research to Gemini for structured JSON generation, then validates the quiz.
-6. The backend stores the quiz and citations in MongoDB with its owner, questions, answer key, explanations, and topic labels.
-7. The backend returns the quiz questions, options, and citations. Correct answers and explanations stay private until submission.
-8. `Frontend/script.js` renders the questions and source links for the student.
+1. The student selects saved notes or provides supplemental study material and a topic.
+2. The backend verifies ownership of selected notes and checks the request limits.
+3. Gemini assesses note relevance and sufficiency and, when the notes support it, generates the requested questions as structured JSON.
+4. If the notes are insufficient or unrelated, the UI offers the student an option to approve additional research. Approved research uses the topic to retrieve a short Wikipedia summary.
+5. The backend validates the generated questions and saves the quiz, sources, and private answer key in MongoDB.
+6. The browser receives the quiz questions and options. The answer key and explanations are withheld until submission.
 
-### AI flashcard generation
+### Flashcard generation
 
-Flashcards follow the same note ownership and web research flow. Generated sets and citations are saved in MongoDB. Each user can list and reopen only their own sets; reviewed-card progress is kept in the browser tab.
+Flashcards use the same note ownership, relevance assessment, optional research, and response validation flow as quizzes. Saved sets and citations are scoped to their owner. Review progress is stored in the browser tab.
 
-### Quiz submission, grading, and feedback
+### Quiz grading and feedback
 
-1. The student selects an answer for each question and submits the quiz.
-2. The frontend sends the quiz ID and selected option for each question to `POST /api/ai/quizzes/:quizId/submit`.
-3. The backend verifies that the quiz belongs to the signed-in user and validates the submitted answers.
-4. The backend compares the selected options with the answer key stored in MongoDB and calculates the score.
-5. The backend sends the graded result and missed topics to Gemini for feedback and recommendations.
-6. The attempt is saved in the quiz document. If the optional Gemini feedback call fails, the backend still returns the calculated score and fallback recommendations.
-7. The frontend displays the score, answer review, explanations, weak topics, and recommendations.
+The student submits one selected option for each question. The backend validates the answers, grades them against the stored answer key, records the attempt, and returns the score and answer review. Gemini provides feedback and recommendations when available; if that optional request fails, the calculated grade and fallback recommendations are still returned.
 
 ---
 
@@ -227,9 +224,11 @@ GEMINI_API_KEY=
 GEMINI_MODEL=gemini-3.8-flash
 GEMINI_GOOGLE_SEARCH_ENABLED=false
 APP_URL=http://localhost:3000
-EMAIL_PROVIDER=resend
-RESEND_API_KEY=
-PASSWORD_RESET_FROM=
+EMAIL_PROVIDER=brevo
+BREVO_API_KEY=
+BREVO_FROM_EMAIL=
+BREVO_FROM_NAME=MindVault
+EMAIL_LOGIN_VERIFICATION=false
 PORT=3000
 NODE_ENV=development
 ```
@@ -250,6 +249,7 @@ Environment variable reference:
 | `BREVO_API_KEY` | Required for Brevo | Server-side transactional email API key. |
 | `BREVO_FROM_EMAIL` | Required for Brevo | Bare verified sender email address. |
 | `BREVO_FROM_NAME` | Optional | Sender display name; defaults to MindVault. |
+| `EMAIL_LOGIN_VERIFICATION` | No | Keep `false` until email delivery, login verification, and backup recovery are tested. |
 | `PASSWORD_RESET_FROM` | Required for Resend | Verified sender address/name accepted by Resend, for example `MindVault <no-reply@example.com>`. |
 | `PORT` | No | Local server port. Defaults to `3000`. |
 | `NODE_ENV` | No | Set to `production` when deployed. Use `development` locally. |
@@ -272,7 +272,7 @@ Still inside `Backend/`, run:
 npm test
 ```
 
-The automated tests cover validation and Gemini request/response behavior. The Gemini calls are mocked, so the tests do not verify a live Gemini API key or live MongoDB connection.
+The automated tests cover validation, Gemini request/response behavior, email-provider integration, password reset, backup recovery codes, and email login verification. Mocked tests do not verify live provider delivery, a live Gemini API key, or a live MongoDB connection.
 
 ## 5. Start the application
 
@@ -327,82 +327,77 @@ The script creates the account if it does not exist. If the `test` username alre
 
 # Authentication API
 
-All authentication routes are mounted at `/api/auth`.
+Authentication routes are mounted at `/api/auth`.
 
 | Method | Endpoint | Purpose |
 |---|---|---|
-| `POST` | `/api/auth/signup` | Create a new user account. |
-| `POST` | `/api/auth/login` | Verify the user's credentials and create a session. |
-| `POST` | `/api/auth/forgot-password` | Send a single-use password-reset link when the email belongs to an account. |
-| `POST` | `/api/auth/reset-password` | Set a new password using a valid reset token. |
-| `GET` | `/api/auth/me` | Return the currently signed-in user. |
-| `POST` | `/api/auth/logout` | Destroy the current session and clear the session cookie. |
+| `POST` | `/api/auth/signup` | Create an account. |
+| `POST` | `/api/auth/login` | Verify credentials and start a session. |
+| `POST` | `/api/auth/forgot-password` | Legacy single-use password-reset link request. |
+| `POST` | `/api/auth/reset-password` | Set a password using a valid reset token. |
+| `GET` | `/api/auth/me` | Return the signed-in user. |
+| `POST` | `/api/auth/logout` | Destroy the session and clear its cookie. |
 
-Signup validation:
+Signup validation requires a 3–30 character username using letters, numbers, or underscores; an email address up to 254 characters; and a password of at least 8 characters and no more than 72 UTF-8 bytes. Authentication and password-reset routes are rate-limited.
 
-- Username: 3–30 characters, using letters, numbers, or underscores.
-- Email: valid email format, up to 254 characters.
-- Password: at least 8 characters and no more than 72 UTF-8 bytes (bcrypt input limit).
-
-Signup, login, and password-reset attempts are rate-limited. Reset tokens are stored as hashes and expire after 30 minutes. Configure the password-reset environment variables above to enable email delivery; otherwise the reset request returns a configuration error.
+---
 
 # AI API
 
-All AI endpoints require an authenticated session. Browser requests include `credentials: "include"` so the session cookie is sent.
+All `/api/ai/` endpoints require a signed-in session. Requests can include a personal Gemini key in `x-gemini-api-key`; otherwise the server uses `GEMINI_API_KEY` when configured.
 
 ## Manage uploaded notes
 
 | Method | Endpoint | Purpose |
 |---|---|---|
-| `GET` | `/api/notes` | List the signed-in user's saved note titles. |
-| `POST` | `/api/notes/upload` | Upload one PDF, TXT, or Markdown file as multipart field `note`. |
-| `DELETE` | `/api/notes/:noteId` | Delete one of the signed-in user's notes. |
+| `GET` | `/api/notes` | List the signed-in user's notes. |
+| `POST` | `/api/notes/upload` | Upload a PDF, TXT, or Markdown note as multipart field `note`. |
+| `DELETE` | `/api/notes/:noteId` | Delete an owned note. |
 
-Note text is stored in MongoDB. Each AI request verifies ownership of selected notes before using their text.
+The AI routes verify that selected notes belong to the signed-in user before using their text.
 
 ## Generate a quiz
 
 `POST /api/ai/quizzes/generate`
 
-Example request body:
+Example request:
 
 ```json
 {
-  "topic": "Database Systems",
-  "studyMaterial": "A primary key uniquely identifies each record in a table. A foreign key references a key in another table. SELECT retrieves records from a table.",
+  "topic": "Database systems",
+  "studyMaterial": "A primary key uniquely identifies each row in a table.",
   "noteIds": [],
   "questionCount": 5,
   "difficulty": "medium"
 }
 ```
 
-Validation rules:
+The request accepts a topic of 1–120 characters, up to five saved note IDs, and supplemental study material. Combined study material is limited to 15,000 characters; supplemental text must contain at least 20 characters when no saved notes are selected. `questionCount` must be 5, 10, or 15, and `difficulty` must be `easy`, `medium`, or `hard`.
 
-- `topic`: 1–120 characters.
-- Select up to five `noteIds`, enter 20–15,000 characters of `studyMaterial`, or provide both.
-- `questionCount`: `5`, `10`, or `15`.
-- `difficulty`: `easy`, `medium`, or `hard`.
+The response includes quiz and question IDs, question text, answer options, topic labels, and sources. Correct answers and explanations are not returned until the quiz is submitted.
 
-The response includes the quiz ID, title, topic, difficulty, question IDs, question text, answer options, topic labels, and web sources. Correct answers and explanations remain in the database until the student submits the quiz.
+## Quiz history and progress
 
-## Quiz history
-
-- `GET /api/ai/quizzes/progress` returns the signed-in user's attempt count, average score, and most recent recommendations.
-- `GET /api/ai/quizzes/history` returns up to 100 recent attempts and the best score across all attempts.
+| Method | Endpoint | Purpose |
+|---|---|---|
+| `GET` | `/api/ai/quizzes/history` | Return up to 100 recent attempts and the best score. |
+| `GET` | `/api/ai/quizzes/progress` | Return attempt count, average score, and latest recommendations. |
 
 ## Generate and retrieve flashcards
 
-- `POST /api/ai/flashcards/generate` generates and saves a set from `topic`, `noteIds` and/or supplemental `studyMaterial`, `cardCount` (`5`, `10`, or `15`), and `difficulty` (`easy`, `medium`, or `hard`).
-- `GET /api/ai/flashcards` lists the signed-in user's sets.
-- `GET /api/ai/flashcards/:setId` returns one of the signed-in user's saved sets, including web sources.
+| Method | Endpoint | Purpose |
+|---|---|---|
+| `POST` | `/api/ai/flashcards/generate` | Generate and save a set using a topic, selected notes and/or supplemental material, card count, and difficulty. |
+| `GET` | `/api/ai/flashcards` | List the signed-in user's saved sets. |
+| `GET` | `/api/ai/flashcards/:setId` | Retrieve an owned set and its sources. |
 
-Both flashcards and quizzes use public Wikipedia search by default and retain its citations. Gemini Google Search grounding is an optional paid-project setting.
+Flashcard generation accepts 5, 10, or 15 cards and uses the same topic, difficulty, note-selection, and material-size limits as quiz generation.
 
 ## Submit quiz answers
 
 `POST /api/ai/quizzes/:quizId/submit`
 
-Example request body:
+Example request:
 
 ```json
 {
@@ -415,11 +410,11 @@ Example request body:
 }
 ```
 
-`selectedOption` is the zero-based index of the chosen answer. The submission must include one valid answer for each question. The backend checks quiz ownership, grades the answers, stores the attempt, and requests Gemini feedback. If Gemini feedback is unavailable, the calculated grade and fallback recommendations are still returned.
+`selectedOption` is a zero-based index from 0 to 3. The submission must include one valid answer for every quiz question. The backend verifies quiz ownership, calculates the grade, saves the attempt, and returns the answer review and feedback.
 
 ## Health check
 
-`GET /api/health` returns HTTP 200 when MongoDB is connected and HTTP 503 when it is disconnected, along with the connection state.
+`GET /api/health` returns HTTP 200 when MongoDB is connected and HTTP 503 when it is disconnected.
 
 ---
 
@@ -427,22 +422,16 @@ Example request body:
 
 Students can enter a personal Gemini API key in the **Gemini API Key** section of `Frontend/quiz.html` or `Frontend/flashcards.html`. A key can be created in [Google AI Studio](https://aistudio.google.com/apikey).
 
-- The frontend stores the personal key in the current tab's `sessionStorage`.
-- The frontend sends it in the `x-gemini-api-key` header only to `/api/ai/` requests.
-- The backend forwards it to Google in the `x-goog-api-key` header.
 - A personal key takes priority over the optional server key in `GEMINI_API_KEY`.
-- A personal key is not saved in the MindVault user document, quiz document, or Express session.
-- Logout clears browser `sessionStorage`; closing the tab also clears its session storage.
-
-`sessionStorage` is not an encrypted password vault. Scripts running on the same website origin can access it. Only enter a key on a MindVault deployment you trust, and use HTTPS when hosting the application. Never commit a real API key or `.env` file to GitHub.
-
-If no personal key is entered and `GEMINI_API_KEY` is blank, the AI service returns an error explaining that a Gemini API key is required.
+- The browser sends the personal key only to `/api/ai/` endpoints; the backend forwards it to Google in the `x-goog-api-key` header.
+- Personal keys are stored in the current tab's `sessionStorage` and are not stored in the user record, quiz record, or Express session.
+- Logout clears the browser's `sessionStorage`.
 
 ---
 
 # MongoDB Data Model
 
-The application uses the MongoDB database named by `DB_NAME` (default: `studytrack`). Mongoose manages users, notes, flashcard sets, and quizzes. `connect-mongo` stores Express sessions in the `sessions` collection.
+Mongoose manages users, notes, flashcard sets, and quizzes in the database selected by `DB_NAME` (default: `studytrack`). `connect-mongo` stores Express sessions in the `sessions` collection.
 
 ## `users` collection
 
@@ -450,25 +439,29 @@ The application uses the MongoDB database named by `DB_NAME` (default: `studytra
 |---|---|---|
 | `username` | String | Required, unique, lowercase username. |
 | `email` | String | Required, unique, lowercase email address. |
-| `passwordHash` | String | bcrypt password hash. The raw password is not stored. |
-| `passwordResetTokenHash`, `passwordResetExpiresAt` | String, Date | Optional one-time password-reset token hash and expiry. The raw token is emailed and never stored. |
+| `passwordHash` | String | bcrypt password hash. |
+| `passwordResetTokenHash` | String | Optional hash of the one-time reset token. |
+| `passwordResetExpiresAt` | Date | Expiration time for the reset token. |
 | `createdAt`, `updatedAt` | Date | Mongoose timestamps. |
+
+## `notes` collection
+
+Stores each owner's extracted note text, title, original filename, and creation time.
+
+## `flashcardsets` collection
+
+Stores the owner's generated cards, topic, difficulty, creation time, and web sources.
 
 ## `quizzes` collection
 
 | Field | Type | Purpose |
 |---|---|---|
-| `userId` | ObjectId | User who owns the quiz; references the `User` model. |
-| `title` | String | AI-generated quiz title. |
-| `topic` | String | Student's selected topic. |
-| `difficulty` | String | `easy`, `medium`, or `hard`. |
-| `questions` | Array | Question text, four options, correct answer index, explanation, and topic. These answer-key fields are stored server-side. |
-| `attempts` | Array | Submitted options, score, feedback, weak topics, recommendations, and submission date. |
+| `userId` | ObjectId | Owner of the quiz. |
+| `title`, `topic`, `difficulty` | String | Quiz title and study settings. |
+| `questions` | Array | Question text, four options, server-side correct answer, explanation, and topic. |
+| `sources` | Array | Web source titles and links used for the quiz. |
+| `attempts` | Array | Submitted options, score, feedback, topics to improve, and recommendations. |
 | `createdAt`, `updatedAt` | Date | Mongoose timestamps. |
-
-## `notes` and `flashcardsets` collections
-
-Notes store extracted text, original filename, and owner ID. Flashcard sets store the owner's generated cards, difficulty, creation time, and web citations. The API checks the signed-in user's ID for note selection, note deletion, and flashcard retrieval.
 
 ## `sessions` collection
 
@@ -487,7 +480,7 @@ The current server serves the frontend and backend from the same origin. Create 
 | Start Command | `cd Backend && npm start` |
 | Health Check Path | `/api/health` |
 
-Add these environment variables in Render's service settings: `MONGO_URI`, `DB_NAME=studytrack`, `SESSION_SECRET` (at least 32 random characters), `NODE_ENV=production`, `APP_URL` (the deployed HTTPS origin), `EMAIL_PROVIDER=resend`, `RESEND_API_KEY`, and `PASSWORD_RESET_FROM` (a sender verified with Resend). Set `GEMINI_API_KEY` to enable server-wide Gemini access. `PORT` is supplied by Render. `GEMINI_MODEL` is optional and defaults to `gemini-3.8-flash`. `GEMINI_GOOGLE_SEARCH_ENABLED` defaults to `false`; set it to `true` only for a Google API project with Search grounding access.
+Add these environment variables in Render's service settings: `MONGO_URI`, `DB_NAME=studytrack`, `SESSION_SECRET` (at least 32 random characters), `NODE_ENV=production`, `APP_URL` (the deployed HTTPS origin), `EMAIL_PROVIDER=brevo`, `BREVO_API_KEY`, `BREVO_FROM_EMAIL` (a verified sender), `BREVO_FROM_NAME=MindVault`, and `EMAIL_LOGIN_VERIFICATION=false`. Set `GEMINI_API_KEY` to enable server-wide Gemini access. `PORT` is supplied by Render. `GEMINI_MODEL` is optional and defaults to `gemini-3.8-flash`. `GEMINI_GOOGLE_SEARCH_ENABLED` defaults to `false`; set it to `true` only for a Google API project with Search grounding access.
 
 Keep the `Frontend/` directory beside `Backend/` in the repository: Render must include both directories because Express serves `../Frontend` at runtime. In MongoDB Atlas Network Access, allow the outbound IP ranges shown for the Render service. Render's Git integration can deploy pushes to the connected branch. See [Render's Node/Express deployment guide](https://render.com/docs/deploy-node-express-app), [monorepo guide](https://render.com/docs/monorepo-support), [Atlas connection guide](https://render.com/docs/connect-to-mongodb-atlas), and [outbound IP guide](https://render.com/docs/outbound-ip-addresses).
 
@@ -497,15 +490,20 @@ Configure the hosting environment with:
 - `DB_NAME=studytrack` (retain this value to use the existing database)
 - `SESSION_SECRET`
 - `NODE_ENV=production`
-- `GEMINI_API_KEY` (recommended server key for Google Search grounding)
+- `GEMINI_API_KEY` (optional server-wide fallback key)
 - Optionally `GEMINI_MODEL`
-- `APP_URL`, `EMAIL_PROVIDER=resend`, `RESEND_API_KEY`, and `PASSWORD_RESET_FROM` to enable password-reset emails
+- `APP_URL` (the deployed HTTPS origin, not localhost)
+- `EMAIL_PROVIDER=brevo`
+- `BREVO_API_KEY` (private transactional email API key)
+- `BREVO_FROM_EMAIL` (verified sender)
+- `BREVO_FROM_NAME=MindVault`
+- `EMAIL_LOGIN_VERIFICATION=false` until recovery and login verification are fully tested
 
 For Render Free, use an HTTPS email API (Brevo or Resend); standard SMTP ports are blocked. Resend requires a verified sending domain to send to other users. For local or paid-host SMTP use `EMAIL_PROVIDER=smtp` (the default), `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, and `APP_URL`. `APP_BASE_URL` is a legacy fallback when `APP_URL` is not set. Do not set conflicting URL values.
 
 The commands above run from the repository root. If you open a shell in `Backend/` instead, use `npm install` and `npm start` there.
 
-In production, the server sets secure session cookies and trusts one reverse proxy because hosting platforms commonly terminate HTTPS at the proxy. Use HTTPS for the deployed site. Do not deploy the `test` / `test` demonstration account to a public application unless the course requires it, and remove or disable it after grading.
+In production, the server sets secure session cookies and trusts one reverse proxy because hosting platforms commonly terminate HTTPS at the proxy. Use HTTPS for the deployed site. Do not expose the `test` / `test` demonstration account on a public deployment; use an isolated development or course demonstration database.
 
 ---
 
@@ -526,9 +524,9 @@ In production, the server sets secure session cookies and trusts one reverse pro
 - Resetting a password invalidates older authenticated sessions and outstanding reset/login challenges. No migration script is needed for the new optional User fields.
 
 
-### Brevo HTTPS alternative (local and Render)
+### Brevo HTTPS configuration (local and Render)
 
-Verify the sender and activate transactional sending in Brevo first. A verified sender alone does not guarantee delivery; domain authentication is recommended, and provider/account restrictions may apply. Use the following private environment variables instead of Resend settings:
+Verify the sender and activate transactional sending in Brevo first. A verified sender alone does not guarantee delivery; domain authentication is recommended, and provider/account restrictions may apply. Use the following private environment variables for Brevo:
 
 ```env
 EMAIL_PROVIDER=brevo
