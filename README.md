@@ -15,7 +15,8 @@ The Express backend serves the frontend and API from the same origin. This allow
 
 ## Features
 
-- Account registration, login, and email-based password reset.
+- Account registration, login, email-based password recovery, and saved backup recovery codes.
+- Optional six-digit email login verification (disabled by default).
 - Password hashing with `bcryptjs` and MongoDB-backed login sessions.
 - Protected dashboard, flashcard, and AI quiz pages.
 - Private PDF, TXT, and Markdown note uploads. Text is extracted from text-based PDFs and stored in MongoDB.
@@ -51,7 +52,7 @@ The Express backend serves the frontend and API from the same origin. This allow
 - `multer` and `pdf-parse` for bounded uploads and text extraction
 - `helmet` for HTTP security headers
 - `dotenv` for environment variables
-- Nodemailer for SMTP password-reset email
+- Brevo HTTPS API for email recovery and optional login verification; Resend HTTPS and Nodemailer SMTP are supported alternatives.
 
 ### AI integration
 
@@ -75,8 +76,10 @@ The frontend is in `Frontend/`. Its HTML pages share `style.css` and `script.js`
 | `Frontend/index.html` | Public landing page with links to sign-up and login. |
 | `Frontend/signup.html` | Account registration form. |
 | `Frontend/login.html` | Login form. |
-| `Frontend/forgot-password.html` | Password-reset email request form. |
-| `Frontend/reset-password.html` | Set a new password from a reset link. |
+| `Frontend/forgot-password.html` | Password recovery request form. |
+| `Frontend/reset-password.html` | Set a new password from a legacy reset link. |
+| `Frontend/recovery.html` | Account recovery using email or a saved backup code. |
+| `Frontend/account-security.html` | Manage backup recovery codes. |
 | `Frontend/dashboard.html` | Username, saved-note count, quiz progress, scores, and history. |
 | `Frontend/flashcards.html` | Note library, flashcard generation, saved sets, sources, and review. |
 | `Frontend/quiz.html` | Quiz generation, answer submission, grading, and review. |
@@ -110,9 +113,12 @@ Backend/
 │   ├── auth.js
 │   └── notes.js
 ├── scripts/
-│   └── createTestAccount.js
+│   ├── createTestAccount.js
+│   └── testEmailDelivery.js
 ├── services/
-│   └── geminiService.js
+│   ├── emailService.js
+│   ├── geminiService.js
+│   └── recoveryCodes.js
 ├── utils/
 │   └── aiValidation.js
 ├── package.json
@@ -135,6 +141,9 @@ Backend/
 | `Backend/models/FlashcardSet.js` | Saved flashcards, difficulty, owner ID, and sources. |
 | `Backend/models/Quiz.js` | Quiz questions, server-side answer keys, sources, and attempts. |
 | `Backend/scripts/createTestAccount.js` | Creates or resets the course demo account. |
+| `Backend/scripts/testEmailDelivery.js` | Tests configured email delivery independently of the database. |
+| `Backend/services/emailService.js` | Sends email through Brevo, Resend, or SMTP. |
+| `Backend/services/recoveryCodes.js` | Supports account recovery and verification code handling. |
 
 Uploaded files are processed in memory. The backend stores extracted note text, not the original file. Uploads are limited to 4 MB and extracted note text to 120,000 characters. Scanned PDFs need OCR before upload.
 
@@ -149,9 +158,9 @@ Uploaded files are processed in memory. The backend stores extracted note text, 
 3. `Backend/routes/auth.js` validates the input and reads or writes the user in MongoDB.
 4. Passwords are stored as bcrypt hashes.
 5. On successful login, Express creates a session and sends the `studytrack.sid` cookie.
-6. Protected pages check `/api/auth/me` before showing account-specific features.
+6. Protected pages check `/api/auth/me` before showing account-specific features. If optional email login verification is enabled, the user must first complete that verification before receiving an authenticated session.
 
-Password-reset links are single-use and expire after 30 minutes. Only the reset-token hash is stored in MongoDB. Reset email is sent through configured SMTP settings.
+Forgot Password sends a six-digit recovery code through the configured email provider (Brevo is the tested HTTPS option). Saved backup codes provide an alternative recovery method. Legacy password-reset links are single-use and expire after 30 minutes; only the reset-token hash is stored in MongoDB. See Account recovery and optional email login verification below.
 
 ### AI quiz generation
 
@@ -172,6 +181,150 @@ The student submits one selected option for each question. The backend validates
 
 ---
 
+# Project Setup and Running Locally
+
+## Requirements
+
+- Node.js 20.19 or later and npm.
+- A MongoDB database, such as MongoDB Atlas.
+- A Google Gemini API key entered on the AI Quizzes page or configured as a server-wide fallback.
+- IntelliJ IDEA Ultimate (the project can also be opened in another editor that supports Node.js).
+
+## 1. Open the project in IntelliJ IDEA Ultimate
+
+1. Extract the project ZIP.
+2. Open IntelliJ IDEA Ultimate.
+3. Select **File → Open** and choose the main `MindVault` folder, not just `Backend` or `Frontend`.
+4. Open the built-in Terminal with **View → Tool Windows → Terminal** or `Alt + F12`.
+5. In the terminal, change to the backend directory:
+
+   ```powershell
+   cd Backend
+   ```
+
+## 2. Install backend dependencies
+
+From the `Backend/` directory, run:
+
+```bash
+npm install
+```
+
+## 3. Create the backend environment file
+
+Create a file named `.env` directly inside the `Backend/` directory. The `.env` file is local configuration and must not be committed to GitHub.
+
+Add the following variables and replace the placeholders with your own values:
+
+```env
+MONGO_URI=mongodb+srv://<database_username>:<url_encoded_database_password>@<cluster-host>/?retryWrites=true&w=majority&authSource=admin
+DB_NAME=studytrack
+SESSION_SECRET=<random_secret_at_least_32_characters>
+GEMINI_API_KEY=
+GEMINI_MODEL=gemini-3.8-flash
+GEMINI_GOOGLE_SEARCH_ENABLED=false
+APP_URL=http://localhost:3000
+EMAIL_PROVIDER=brevo
+BREVO_API_KEY=
+BREVO_FROM_EMAIL=
+BREVO_FROM_NAME=MindVault
+EMAIL_LOGIN_VERIFICATION=false
+PORT=3000
+NODE_ENV=development
+```
+
+Environment variable reference:
+
+| Variable | Required | Purpose |
+|---|---|---|
+| `MONGO_URI` | Yes | MongoDB connection string copied from the Atlas cluster's Connect → Drivers screen. Use the database user's credentials, not the Atlas website login. URL-encode special characters in the username or password. |
+| `DB_NAME` | No | MongoDB database name. Defaults to `studytrack` to keep using the project's existing database. |
+| `SESSION_SECRET` | Yes | Random secret used to sign Express sessions. Use at least 32 characters. |
+| `GEMINI_API_KEY` | Recommended for deployment | Optional server-wide Gemini key. A student's personal key takes priority when supplied. |
+| `GEMINI_MODEL` | No | Gemini model name. Defaults to `gemini-3.8-flash`. |
+| `GEMINI_GOOGLE_SEARCH_ENABLED` | No | Defaults to `false`, using free public Wikipedia research. Set to `true` only when the Google project has Search grounding access; unavailable Search requests fall back to Wikipedia. |
+| `APP_URL` | Required for password reset | Public origin used to create password-reset links, such as `https://mindvault.example.com`. Use the local URL shown above during development. |
+| `EMAIL_PROVIDER` | For email delivery | Set to `brevo` or `resend` for HTTPS email delivery; defaults to `smtp` for legacy local settings. |
+| `RESEND_API_KEY` | Required for Resend | Server-side API key for email delivery. |
+| `BREVO_API_KEY` | Required for Brevo | Server-side transactional email API key. |
+| `BREVO_FROM_EMAIL` | Required for Brevo | Bare verified sender email address. |
+| `BREVO_FROM_NAME` | Optional | Sender display name; defaults to MindVault. |
+| `EMAIL_LOGIN_VERIFICATION` | No | Keep `false` until email delivery, login verification, and backup recovery are tested. |
+| `PASSWORD_RESET_FROM` | Required for Resend | Verified sender address/name accepted by Resend, for example `MindVault <no-reply@example.com>`. |
+| `PORT` | No | Local server port. Defaults to `3000`. |
+| `NODE_ENV` | No | Set to `production` when deployed. Use `development` locally. |
+
+Generate a session secret in the IntelliJ terminal:
+
+```powershell
+node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
+```
+
+Copy the generated value into `SESSION_SECRET` in `Backend/.env`.
+
+For MongoDB Atlas, create a **Database User** with read/write access to the database selected by `DB_NAME`. Allow your computer's IP for local development and the Render service's outbound IP ranges for deployment in Atlas Network Access. The Atlas database username and password are separate from the credentials used to sign into the Atlas website. If the password contains special characters, URL-encode them in `MONGO_URI`.
+
+## 4. Run the tests
+
+Still inside `Backend/`, run:
+
+```bash
+npm test
+```
+
+The automated tests cover validation, Gemini request/response behavior, email-provider integration, password reset, backup recovery codes, and email login verification. Mocked tests do not verify live provider delivery, a live Gemini API key, or a live MongoDB connection.
+
+## 5. Start the application
+
+From `Backend/`, run:
+
+```bash
+npm run dev
+```
+
+For a normal start without the Node watch mode, use:
+
+```bash
+npm start
+```
+
+The server connects to MongoDB before it starts listening. When startup succeeds, it prints a message showing the local URL.
+
+## 6. Open the website
+
+Open a browser and visit:
+
+```text
+http://localhost:3000/
+```
+
+Do not open `Frontend/index.html` directly from the file system. The Express server serves the frontend and handles the API requests and session cookies.
+
+Check the backend health endpoint at:
+
+```text
+http://localhost:3000/api/health
+```
+
+A successful response reports that the backend is working and the database status is `Connected`.
+
+## 7. Course demonstration account
+
+The project includes a script for the course-required demonstration account:
+
+- Username: `test`
+- Password: `test`
+
+After configuring `Backend/.env`, run this from `Backend/`:
+
+```bash
+npm run seed:test-account
+```
+
+The script creates the account if it does not exist. If the `test` username already exists, it resets that account's password to `test`. Use this weak password only in a development or course demonstration database. Do not expose this account on a public production deployment.
+
+---
+
 # Authentication API
 
 Authentication routes are mounted at `/api/auth`.
@@ -180,7 +333,7 @@ Authentication routes are mounted at `/api/auth`.
 |---|---|---|
 | `POST` | `/api/auth/signup` | Create an account. |
 | `POST` | `/api/auth/login` | Verify credentials and start a session. |
-| `POST` | `/api/auth/forgot-password` | Request a single-use password-reset link. |
+| `POST` | `/api/auth/forgot-password` | Legacy single-use password-reset link request. |
 | `POST` | `/api/auth/reset-password` | Set a password using a valid reset token. |
 | `GET` | `/api/auth/me` | Return the signed-in user. |
 | `POST` | `/api/auth/logout` | Destroy the session and clear its cookie. |
@@ -312,4 +465,74 @@ Stores the owner's generated cards, topic, difficulty, creation time, and web so
 
 ## `sessions` collection
 
-Managed by `connect-mongo` and used to keep signed-in users' Express sessions.
+Managed by `connect-mongo`. Stores Express session data used to keep users signed in. The personal Gemini key is not stored in this collection.
+
+---
+
+# Deployment Notes
+
+The current server serves the frontend and backend from the same origin. Create a Render **Web Service** from the GitHub repository with these settings:
+
+| Setting | Value |
+|---|---|
+| Root Directory | Repository root (leave blank) |
+| Build Command | `cd Backend && npm install` |
+| Start Command | `cd Backend && npm start` |
+| Health Check Path | `/api/health` |
+
+Add these environment variables in Render's service settings: `MONGO_URI`, `DB_NAME=studytrack`, `SESSION_SECRET` (at least 32 random characters), `NODE_ENV=production`, `APP_URL` (the deployed HTTPS origin), `EMAIL_PROVIDER=brevo`, `BREVO_API_KEY`, `BREVO_FROM_EMAIL` (a verified sender), `BREVO_FROM_NAME=MindVault`, and `EMAIL_LOGIN_VERIFICATION=false`. Set `GEMINI_API_KEY` to enable server-wide Gemini access. `PORT` is supplied by Render. `GEMINI_MODEL` is optional and defaults to `gemini-3.8-flash`. `GEMINI_GOOGLE_SEARCH_ENABLED` defaults to `false`; set it to `true` only for a Google API project with Search grounding access.
+
+Keep the `Frontend/` directory beside `Backend/` in the repository: Render must include both directories because Express serves `../Frontend` at runtime. In MongoDB Atlas Network Access, allow the outbound IP ranges shown for the Render service. Render's Git integration can deploy pushes to the connected branch. See [Render's Node/Express deployment guide](https://render.com/docs/deploy-node-express-app), [monorepo guide](https://render.com/docs/monorepo-support), [Atlas connection guide](https://render.com/docs/connect-to-mongodb-atlas), and [outbound IP guide](https://render.com/docs/outbound-ip-addresses).
+
+Configure the hosting environment with:
+
+- `MONGO_URI`
+- `DB_NAME=studytrack` (retain this value to use the existing database)
+- `SESSION_SECRET`
+- `NODE_ENV=production`
+- `GEMINI_API_KEY` (optional server-wide fallback key)
+- Optionally `GEMINI_MODEL`
+- `APP_URL` (the deployed HTTPS origin, not localhost)
+- `EMAIL_PROVIDER=brevo`
+- `BREVO_API_KEY` (private transactional email API key)
+- `BREVO_FROM_EMAIL` (verified sender)
+- `BREVO_FROM_NAME=MindVault`
+- `EMAIL_LOGIN_VERIFICATION=false` until recovery and login verification are fully tested
+
+For Render Free, use an HTTPS email API (Brevo or Resend); standard SMTP ports are blocked. Resend requires a verified sending domain to send to other users. For local or paid-host SMTP use `EMAIL_PROVIDER=smtp` (the default), `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, and `APP_URL`. `APP_BASE_URL` is a legacy fallback when `APP_URL` is not set. Do not set conflicting URL values.
+
+The commands above run from the repository root. If you open a shell in `Backend/` instead, use `npm install` and `npm start` there.
+
+In production, the server sets secure session cookies and trusts one reverse proxy because hosting platforms commonly terminate HTTPS at the proxy. Use HTTPS for the deployed site. Do not expose the `test` / `test` demonstration account on a public deployment; use an isolated development or course demonstration database.
+
+---
+
+## Notes and Current Scope
+
+- Uploaded notes are limited to PDF, TXT, and Markdown files up to 4 MB; each extracted note is limited to 120,000 characters. Scanned image PDFs need OCR before upload.
+- Free users get Wikipedia web research by default and need only one Gemini model-generation request for each set. Optional Google Search grounding requires a paid Gemini API project and falls back to Wikipedia when unavailable.
+- The app does not yet generate a multi-week study roadmap.
+- The dashboard loads persisted quiz attempts and uploaded-note counts for the signed-in user.
+- Automated tests do not replace testing with a real MongoDB Atlas connection and a valid Gemini API key.
+
+### Account recovery and optional email login verification
+
+- Signed-in users should visit **Dashboard → Account Security**, re-enter their password, generate eight backup codes and store them privately. Only hashes are saved in MongoDB. Generating new codes replaces the old set. Each code is single-use for either recovery or login verification.
+- **Forgot Password** now sends a six-digit email recovery code instead of a URL. Codes expire in ten minutes, allow five attempts, and requests are throttled. Existing reset links are still supported until expiry. Users with saved backup codes can instead choose **Use a saved backup code** and reset their password without email. Existing locked-out users with neither working email nor saved codes need an identity-verified support process; do not bypass authentication.
+- The login verification feature is opt-in at the server: `EMAIL_LOGIN_VERIFICATION=false` (default). Enable `true` only after delivery is confirmed and users have saved backup codes. It requires a valid password and an email code or a backup code; no authenticated session is created before verification. Email verification is not phishing-resistant MFA. Use a dedicated authenticator/passkeys for stronger assurance.
+- Email codes reuse `EMAIL_PROVIDER`, including Brevo or Resend HTTPS or SMTP where permitted. Codes remove dependency on email links, not on delivery. Preserve the existing `SESSION_SECRET`; changing it invalidates pending email codes.
+- Resetting a password invalidates older authenticated sessions and outstanding reset/login challenges. No migration script is needed for the new optional User fields.
+
+
+### Brevo HTTPS configuration (local and Render)
+
+Verify the sender and activate transactional sending in Brevo first. A verified sender alone does not guarantee delivery; domain authentication is recommended, and provider/account restrictions may apply. Use the following private environment variables for Brevo:
+
+```env
+EMAIL_PROVIDER=brevo
+BREVO_API_KEY=your_private_key
+BREVO_FROM_EMAIL=your_verified_sender_email
+BREVO_FROM_NAME=MindVault
+```
+
+Keep `APP_URL` set to the actual application origin and `EMAIL_LOGIN_VERIFICATION=false` until recovery and login have been tested. To test transport directly from the Backend directory, set `TEST_EMAIL` to a consenting recipient, then run `node scripts/testEmailDelivery.js`. Check the Brevo transactional logs and recipient inbox. Never publish API keys, recovery codes, or `.env` files. No database or account is needed for this direct test.
