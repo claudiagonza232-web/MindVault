@@ -492,6 +492,7 @@ router.get('/quizzes/history', requireLogin, async (req, res) => {
                         {
                             $project: {
                                 _id: 0,
+                                quizId: { $toString: '$_id' },
                                 topic: '$topic',
                                 difficulty: '$difficulty',
                                 score: '$attempts.score',
@@ -514,6 +515,25 @@ router.get('/quizzes/history', requireLogin, async (req, res) => {
             attempts: history?.attempts || [],
             bestScore: history?.bestScore?.[0]?.score ?? null
         });
+    } catch (error) {
+        return sendAiError(res, error);
+    }
+});
+
+// Reopen a saved quiz without generating new questions or revealing its answer key.
+router.get('/quizzes/:quizId/retake', requireLogin, async (req, res) => {
+    if (!mongoose.isObjectIdOrHexString(req.params.quizId)) {
+        return res.status(400).json({ success: false, message: 'Invalid quiz ID.' });
+    }
+    try {
+        const quiz = await Quiz.findOne({
+            _id: req.params.quizId,
+            userId: req.session.userId
+        });
+        if (!quiz) {
+            return res.status(404).json({ success: false, message: 'Quiz not found.' });
+        }
+        return res.json({ success: true, quiz: toPublicQuiz(quiz) });
     } catch (error) {
         return sendAiError(res, error);
     }

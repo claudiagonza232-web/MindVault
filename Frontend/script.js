@@ -756,6 +756,31 @@ function displayQuestions(quiz) {
     });
 }
 
+// Load a previously saved quiz when the student selects Retake Quiz in history.
+async function loadSavedQuiz() {
+    const quizId = new URLSearchParams(window.location.search).get("retake");
+    if (!quizForm || !quizId) return;
+
+    const quizMessage = document.getElementById("quiz-message");
+    const generateButton = quizForm.querySelector('button[type="submit"]');
+    generateButton.disabled = true;
+    setFormMessage(quizMessage, "Loading your saved quiz...");
+    try {
+        const payload = await requestStudyTrackApi(`/api/ai/quizzes/${encodeURIComponent(quizId)}/retake`);
+        activeQuiz = payload.quiz;
+        displayQuestions(activeQuiz);
+        quizResult.hidden = true;
+        quizSection.hidden = false;
+        submitQuiz.disabled = false;
+        setFormMessage(quizMessage, `Retaking ${activeQuiz.topic}. Your new attempt will be saved separately.`);
+        quizSection.scrollIntoView({ block: "start" });
+    } catch (error) {
+        setFormMessage(quizMessage, error.message, true);
+    } finally {
+        generateButton.disabled = false;
+    }
+}
+
 function displayQuestionReview(questionResults) {
     const reviewContainer = document.getElementById("quiz-answer-review");
     if (!reviewContainer) return;
@@ -940,7 +965,9 @@ if (submitQuiz) {
             sourceSection.hidden = !activeQuiz.sources?.length;
 
             displayQuestionReview(result.questionResults);
+            quizSection.hidden = true;
             quizResult.hidden = false;
+            quizResult.scrollIntoView({ block: "start" });
 
         } catch (error) {
             setFormMessage(document.getElementById("quiz-message"), error.message, true);
@@ -955,10 +982,16 @@ if (retryQuiz) {
     retryQuiz.addEventListener("click", function () {
         if (!activeQuiz) return;
         quizResult.hidden = true;
+        quizSection.hidden = false;
         submitQuiz.disabled = false;
-        document.getElementById("quiz-message").textContent = "Try the same quiz again, or generate a new one above.";
+        setFormMessage(document.getElementById("quiz-message"), "Try the same quiz again, or generate a new one above.");
         displayQuestions(activeQuiz);
+        quizSection.scrollIntoView({ block: "start" });
     });
+}
+
+if (quizForm) {
+    loadSavedQuiz();
 }
 
 // =============================
@@ -1032,6 +1065,16 @@ async function loadQuizHistory() {
                 `${attempt.correctCount} out of ${attempt.totalQuestions} questions correct`;
 
             card.append(header, details, results);
+            if (attempt.quizId) {
+                const actions = document.createElement("div");
+                actions.className = "history-actions";
+                const retakeLink = document.createElement("a");
+                retakeLink.className = "btn-outline";
+                retakeLink.href = `quiz.html?retake=${encodeURIComponent(attempt.quizId)}`;
+                retakeLink.textContent = "Retake Quiz";
+                actions.appendChild(retakeLink);
+                card.appendChild(actions);
+            }
             quizHistoryList.appendChild(card);
         });
 

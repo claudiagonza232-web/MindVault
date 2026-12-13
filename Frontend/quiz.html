@@ -85,12 +85,15 @@
         </section>
         <section id="quiz-results" class="quiz-results" hidden>
             <h2>Quiz Results</h2>
+            <div class="history-actions">
+                <button type="button" id="retake-quiz" class="btn-primary">Retake Quiz</button>
+                <a href="dashboard.html#quiz-history" class="btn-outline">Back to Quiz History</a>
+            </div>
             <div class="progress-card"><h3>Your Score</h3><h2 id="quiz-score"></h2><p id="quiz-feedback"></p></div>
             <div class="progress-card"><h3>Topics to Improve</h3><p id="topics-to-improve"></p></div>
             <div class="progress-card"><h3>AI Study Recommendations</h3><p id="quiz-recommendations"></p></div>
             <div class="dashboard-section"><h3>Answer Review</h3><div id="quiz-answer-review"></div></div>
             <div id="quiz-sources" class="dashboard-section" hidden><h3>Web sources</h3><ul id="quiz-source-list"></ul></div>
-            <button type="button" id="retake-quiz" class="btn-primary">Retake Quiz</button>
             <a href="dashboard.html" class="btn-primary">Back to Dashboard</a>
         </section>
     </main>
