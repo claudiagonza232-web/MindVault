@@ -1,103 +1,159 @@
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>MindVault 💎 | AI Quizzes</title>
     <link rel="stylesheet" href="style.css">
 </head>
+
 <body>
-<header class="navbar">
-    <a href="dashboard.html" class="logo">Mind<span>Vault</span></a>
-    <nav class="nav-links"><a href="dashboard.html">Dashboard</a><a href="login.html" id="logout-button" class="nav-button">Log out</a></nav>
-</header>
-<div class="dashboard-layout">
-    <aside class="sidebar">
-        <h3>Workspace</h3>
-        <nav class="sidebar-links">
-            <a href="dashboard.html">Dashboard 📊</a>
-            <a href="flashcards.html">
-                Flashcards 🃏
-            </a>
-            <a href="quiz.html" class="active">AI Quizzes 🧠</a>
-            <a href="dashboard.html#progress">
-                My Progress 📈
-            </a>
-            <a href="dashboard.html#quiz-history">
-                Quiz History 📝
-            </a>
-        </nav>
-    </aside>
-    <main class="dashboard-content">
-        <section class="quiz-header">
-            <h1>AI Practice Quizzes</h1>
-            <p>Test your knowledge with questions based on relevant notes, with optional additional research when needed.</p>
-        </section>
+    <header class="navbar">
+        <a href="dashboard.html" class="logo">Mind<span>Vault</span></a>
+        <nav class="nav-links"><a href="dashboard.html">Dashboard</a><a href="login.html" id="logout-button"
+                class="nav-button">Log out</a></nav>
+    </header>
+    <div class="dashboard-layout">
+        <aside class="sidebar">
+            <h3>Workspace</h3>
+            <nav class="sidebar-links">
+                <a href="dashboard.html">Dashboard 📊</a>
+                <a href="flashcards.html">
+                    Flashcards 🃏
+                </a>
+                <a href="quiz.html" class="active">AI Quizzes ⚡</a>
+                <a href="dashboard.html#progress">
+                    My Progress 📈
+                </a>
+                <a href="dashboard.html#quiz-history">
+                    Quiz History 📝
+                </a>
+                <a href="dashboard.html#save-quizzes">
+                    Save Quizzes 💾
+                </a>
+            </nav>
+        </aside>
+        <main class="dashboard-content">
+            <section class="quiz-header">
+                <h1>AI Practice Quizzes</h1>
+                <p>Test your knowledge with questions based on relevant notes, with optional additional research when
+                    needed.</p>
+            </section>
 
-        <section class="api-key-settings" aria-labelledby="api-key-heading">
-            <div class="api-key-settings-heading">
-                <div><h2 id="api-key-heading">Gemini API Key</h2><p>Use your own key for AI quiz generation and personalized feedback.</p></div>
-                <span id="gemini-key-status" class="key-status">No personal key saved</span>
-            </div>
-            <form id="gemini-key-form">
-                <div class="form-group">
-                    <label for="gemini-api-key">Your Google Gemini API key</label>
-                    <input type="password" id="gemini-api-key" name="geminiApiKey" placeholder="Paste your Gemini API key" autocomplete="off" spellcheck="false" maxlength="512">
+            <section class="api-key-settings" aria-labelledby="api-key-heading">
+                <div class="api-key-settings-heading">
+                    <div>
+                        <h2 id="api-key-heading">Gemini API Key</h2>
+                        <p>Use your own key for AI quiz generation and personalized feedback.</p>
+                    </div>
+                    <span id="gemini-key-status" class="key-status">No personal key saved</span>
                 </div>
-                <div class="api-key-actions"><button type="submit" class="btn-primary">Save key for this session</button><button type="button" id="remove-gemini-key" class="btn-outline">Remove saved key</button></div>
-                <p id="gemini-key-message" class="api-key-message" role="status" aria-live="polite"></p>
-            </form>
-            <p class="api-key-notice">The key stays in this browser tab and is sent only to MindVault for Gemini generation. It is not stored in your account, MongoDB, or server session. Your notes are checked against the topic first. Additional public web research is only retrieved if your notes are unrelated or insufficient and you approve it. Research uses a small public Wikipedia summary rather than a second Gemini Search request to help conserve model quota. Get a key from <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">Google AI Studio</a>.</p>
-        </section>
+                <form id="gemini-key-form">
+                    <div class="form-group">
+                        <label for="gemini-api-key">Your Google Gemini API key</label>
+                        <input type="password" id="gemini-api-key" name="geminiApiKey"
+                            placeholder="Paste your Gemini API key" autocomplete="off" spellcheck="false"
+                            maxlength="512">
+                    </div>
+                    <div class="api-key-actions"><button type="submit" class="btn-primary">Save key for this
+                            session</button><button type="button" id="remove-gemini-key" class="btn-outline">Remove
+                            saved key</button></div>
+                    <p id="gemini-key-message" class="api-key-message" role="status" aria-live="polite"></p>
+                </form>
+                <p class="api-key-notice">The key stays in this browser tab and is sent only to MindVault for Gemini
+                    generation. It is not stored in your account, MongoDB, or server session. Your notes are checked
+                    against the topic first. Additional public web research is only retrieved if your notes are
+                    unrelated or insufficient and you approve it. Research uses a small public Wikipedia summary rather
+                    than a second Gemini Search request to help conserve model quota. Get a key from <a
+                        href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">Google AI
+                        Studio</a>.</p>
+            </section>
 
-        <section class="study-set-section note-library-section">
-            <h2>Your Notes</h2>
-            <p>Upload text-based PDF, TXT, or Markdown files. Notes are saved in MongoDB under your account. After you select notes and enter a topic, the AI checks whether the notes are relevant and detailed enough before creating a quiz. Select up to five notes at a time. If the notes are off-topic or too brief, you can approve limited additional web research.</p>
-            <form id="note-upload-form" class="note-upload-form">
-                <label for="note-file">Choose a note file</label>
-                <input type="file" id="note-file" name="note" accept=".pdf,.txt,.md,application/pdf,text/plain,text/markdown" required>
-                <button type="submit" class="btn-outline">Upload notes</button>
-                <p id="note-message" role="status" aria-live="polite"></p>
-            </form>
-            <div id="available-notes" class="available-notes" aria-label="Saved notes"></div>
-            <p class="api-key-notice">Scanned image PDFs need OCR before they can be used. Upload limit: 4 MB per file.</p>
-        </section>
+            <section class="study-set-section note-library-section">
+                <h2>Your Notes</h2>
+                <p>Upload text-based PDF, TXT, or Markdown files. Notes are saved in MongoDB under your account. After
+                    you select notes and enter a topic, the AI checks whether the notes are relevant and detailed enough
+                    before creating a quiz. Select up to five notes at a time. If the notes are off-topic or too brief,
+                    you can approve limited additional web research.</p>
+                <form id="note-upload-form" class="note-upload-form">
+                    <label for="note-file">Choose a note file</label>
+                    <input type="file" id="note-file" name="note"
+                        accept=".pdf,.txt,.md,application/pdf,text/plain,text/markdown" required>
+                    <button type="submit" class="btn-outline">Upload notes</button>
+                    <p id="note-message" role="status" aria-live="polite"></p>
+                </form>
+                <div id="available-notes" class="available-notes" aria-label="Saved notes"></div>
+                <p class="api-key-notice">Scanned image PDFs need OCR before they can be used. Upload limit: 4 MB per
+                    file.</p>
+            </section>
 
-        <section class="quiz-generator">
-            <h2>Create a Practice Quiz</h2>
-            <form id="quiz-form">
-                <div class="form-group"><label for="study-topic">Study topic</label><input type="text" id="study-topic" maxlength="120" placeholder="Example: Database Systems" required></div>
-                <div class="form-group">
-                    <label for="study-material">Additional notes (optional)</label>
-                    <textarea id="study-material" rows="6" maxlength="15000" placeholder="Add extra notes, or select saved notes above..."></textarea>
-                    <small>Select saved notes above or enter at least 20 characters. The AI checks topic relevance and note sufficiency first; extra web research requires your approval.</small>
+            <section class="quiz-generator">
+                <h2>Create a Practice Quiz</h2>
+                <form id="quiz-form">
+                    <div class="form-group"><label for="study-topic">Study topic</label><input type="text"
+                            id="study-topic" maxlength="120" placeholder="Example: Database Systems" required></div>
+                    <div class="form-group">
+                        <label for="study-material">Additional notes (optional)</label>
+                        <textarea id="study-material" rows="6" maxlength="15000"
+                            placeholder="Add extra notes, or select saved notes above..."></textarea>
+                        <small>Select saved notes above or enter at least 20 characters. The AI checks topic relevance
+                            and note sufficiency first; extra web research requires your approval.</small>
+                    </div>
+                    <div class="form-group"><label for="question-count">Number of Questions</label><select
+                            id="question-count">
+                            <option value="5">5</option>
+                            <option value="10">10</option>
+                            <option value="15">15</option>
+                        </select></div>
+                    <div class="form-group"><label for="difficulty">Difficulty Level</label><select id="difficulty">
+                            <option value="easy">Easy</option>
+                            <option value="medium">Medium</option>
+                            <option value="hard">Hard</option>
+                        </select></div>
+                    <button type="submit" class="btn-primary">Generate AI Quiz</button>
+                    <p id="quiz-message" role="status" aria-live="polite"></p>
+                </form>
+            </section>
+
+            <section id="quiz-section" class="quiz-section" hidden>
+                <h2>Practice Questions</h2>
+                <p id="question-counter"></p>
+                <div id="quiz-questions"></div>
+                <button type="button" id="submit-quiz" class="btn-primary">Submit Quiz</button>
+            </section>
+            <section id="quiz-results" class="quiz-results" hidden>
+                <h2>Quiz Results</h2>
+                <div class="history-actions">
+                    <button type="button" id="retake-quiz" class="btn-primary">Retake Quiz</button>
+                    <a href="dashboard.html#quiz-history" class="btn-outline">Back to Quiz History</a>
                 </div>
-                <div class="form-group"><label for="question-count">Number of Questions</label><select id="question-count"><option value="5">5</option><option value="10">10</option><option value="15">15</option></select></div>
-                <div class="form-group"><label for="difficulty">Difficulty Level</label><select id="difficulty"><option value="easy">Easy</option><option value="medium">Medium</option><option value="hard">Hard</option></select></div>
-                <button type="submit" class="btn-primary">Generate AI Quiz</button>
-                <p id="quiz-message" role="status" aria-live="polite"></p>
-            </form>
-        </section>
-
-        <section id="quiz-section" class="quiz-section" hidden>
-            <h2>Practice Questions</h2><p id="question-counter"></p><div id="quiz-questions"></div>
-            <button type="button" id="submit-quiz" class="btn-primary">Submit Quiz</button>
-        </section>
-        <section id="quiz-results" class="quiz-results" hidden>
-            <h2>Quiz Results</h2>
-            <div class="history-actions">
-                <button type="button" id="retake-quiz" class="btn-primary">Retake Quiz</button>
-                <a href="dashboard.html#quiz-history" class="btn-outline">Back to Quiz History</a>
-            </div>
-            <div class="progress-card"><h3>Your Score</h3><h2 id="quiz-score"></h2><p id="quiz-feedback"></p></div>
-            <div class="progress-card"><h3>Topics to Improve</h3><p id="topics-to-improve"></p></div>
-            <div class="progress-card"><h3>AI Study Recommendations</h3><p id="quiz-recommendations"></p></div>
-            <div class="dashboard-section"><h3>Answer Review</h3><div id="quiz-answer-review"></div></div>
-            <div id="quiz-sources" class="dashboard-section" hidden><h3>Web sources</h3><ul id="quiz-source-list"></ul></div>
-            <a href="dashboard.html" class="btn-primary">Back to Dashboard</a>
-        </section>
-    </main>
-</div>
-<script src="script.js"></script>
+                <div class="progress-card">
+                    <h3>Your Score</h3>
+                    <h2 id="quiz-score"></h2>
+                    <p id="quiz-feedback"></p>
+                </div>
+                <div class="progress-card">
+                    <h3>Topics to Improve</h3>
+                    <p id="topics-to-improve"></p>
+                </div>
+                <div class="progress-card">
+                    <h3>AI Study Recommendations</h3>
+                    <p id="quiz-recommendations"></p>
+                </div>
+                <div class="dashboard-section">
+                    <h3>Answer Review</h3>
+                    <div id="quiz-answer-review"></div>
+                </div>
+                <div id="quiz-sources" class="dashboard-section" hidden>
+                    <h3>Web sources</h3>
+                    <ul id="quiz-source-list"></ul>
+                </div>
+                <a href="dashboard.html" class="btn-primary">Back to Dashboard</a>
+            </section>
+        </main>
+    </div>
+    <script src="script.js"></script>
 </body>
+
 </html>
