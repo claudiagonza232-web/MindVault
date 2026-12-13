@@ -245,8 +245,11 @@ Environment variable reference:
 | `GEMINI_MODEL` | No | Gemini model name. Defaults to `gemini-3.8-flash`. |
 | `GEMINI_GOOGLE_SEARCH_ENABLED` | No | Defaults to `false`, using free public Wikipedia research. Set to `true` only when the Google project has Search grounding access; unavailable Search requests fall back to Wikipedia. |
 | `APP_URL` | Required for password reset | Public origin used to create password-reset links, such as `https://mindvault.example.com`. Use the local URL shown above during development. |
-| `EMAIL_PROVIDER` | For email delivery | Set to `resend` for HTTPS email delivery; defaults to `smtp` for legacy local settings. |
-| `RESEND_API_KEY` | Required for Resend | API key for the Resend email service. The server uses it only to send reset emails. |
+| `EMAIL_PROVIDER` | For email delivery | Set to `brevo` or `resend` for HTTPS email delivery; defaults to `smtp` for legacy local settings. |
+| `RESEND_API_KEY` | Required for Resend | Server-side API key for email delivery. |
+| `BREVO_API_KEY` | Required for Brevo | Server-side transactional email API key. |
+| `BREVO_FROM_EMAIL` | Required for Brevo | Bare verified sender email address. |
+| `BREVO_FROM_NAME` | Optional | Sender display name; defaults to MindVault. |
 | `PASSWORD_RESET_FROM` | Required for Resend | Verified sender address/name accepted by Resend, for example `MindVault <no-reply@example.com>`. |
 | `PORT` | No | Local server port. Defaults to `3000`. |
 | `NODE_ENV` | No | Set to `production` when deployed. Use `development` locally. |
@@ -498,7 +501,7 @@ Configure the hosting environment with:
 - Optionally `GEMINI_MODEL`
 - `APP_URL`, `EMAIL_PROVIDER=resend`, `RESEND_API_KEY`, and `PASSWORD_RESET_FROM` to enable password-reset emails
 
-For Render Free, use the HTTPS Resend API; standard SMTP ports are blocked. Resend requires a verified sending domain to send to other users. For local or paid-host SMTP use `EMAIL_PROVIDER=smtp` (the default), `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, and `APP_URL`. `APP_BASE_URL` is a legacy fallback when `APP_URL` is not set. Do not set conflicting URL values.
+For Render Free, use an HTTPS email API (Brevo or Resend); standard SMTP ports are blocked. Resend requires a verified sending domain to send to other users. For local or paid-host SMTP use `EMAIL_PROVIDER=smtp` (the default), `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, and `APP_URL`. `APP_BASE_URL` is a legacy fallback when `APP_URL` is not set. Do not set conflicting URL values.
 
 The commands above run from the repository root. If you open a shell in `Backend/` instead, use `npm install` and `npm start` there.
 
@@ -519,5 +522,19 @@ In production, the server sets secure session cookies and trusts one reverse pro
 - Signed-in users should visit **Dashboard → Account Security**, re-enter their password, generate eight backup codes and store them privately. Only hashes are saved in MongoDB. Generating new codes replaces the old set. Each code is single-use for either recovery or login verification.
 - **Forgot Password** now sends a six-digit email recovery code instead of a URL. Codes expire in ten minutes, allow five attempts, and requests are throttled. Existing reset links are still supported until expiry. Users with saved backup codes can instead choose **Use a saved backup code** and reset their password without email. Existing locked-out users with neither working email nor saved codes need an identity-verified support process; do not bypass authentication.
 - The login verification feature is opt-in at the server: `EMAIL_LOGIN_VERIFICATION=false` (default). Enable `true` only after delivery is confirmed and users have saved backup codes. It requires a valid password and an email code or a backup code; no authenticated session is created before verification. Email verification is not phishing-resistant MFA. Use a dedicated authenticator/passkeys for stronger assurance.
-- Email codes reuse `EMAIL_PROVIDER`, including Resend HTTPS or SMTP where permitted. Codes remove dependency on email links, not on delivery. Preserve the existing `SESSION_SECRET`; changing it invalidates pending email codes.
+- Email codes reuse `EMAIL_PROVIDER`, including Brevo or Resend HTTPS or SMTP where permitted. Codes remove dependency on email links, not on delivery. Preserve the existing `SESSION_SECRET`; changing it invalidates pending email codes.
 - Resetting a password invalidates older authenticated sessions and outstanding reset/login challenges. No migration script is needed for the new optional User fields.
+
+
+### Brevo HTTPS alternative (local and Render)
+
+Verify the sender and activate transactional sending in Brevo first. A verified sender alone does not guarantee delivery; domain authentication is recommended, and provider/account restrictions may apply. Use the following private environment variables instead of Resend settings:
+
+```env
+EMAIL_PROVIDER=brevo
+BREVO_API_KEY=your_private_key
+BREVO_FROM_EMAIL=your_verified_sender_email
+BREVO_FROM_NAME=MindVault
+```
+
+Keep `APP_URL` set to the actual application origin and `EMAIL_LOGIN_VERIFICATION=false` until recovery and login have been tested. To test transport directly from the Backend directory, set `TEST_EMAIL` to a consenting recipient, then run `node scripts/testEmailDelivery.js`. Check the Brevo transactional logs and recipient inbox. Never publish API keys, recovery codes, or `.env` files. No database or account is needed for this direct test.
