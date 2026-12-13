@@ -346,6 +346,8 @@ test('quiz history endpoint returns recent attempts and the best score for the s
         return [{
             attempts: [{
                 quizId: '507f1f77bcf86cd799439012',
+                attemptIndex: 0,
+                historyVersion: 2,
                 topic: 'Database Systems',
                 difficulty: 'medium',
                 score: 80,
@@ -369,6 +371,8 @@ test('quiz history endpoint returns recent attempts and the best score for the s
                 success: true,
                 attempts: [{
                     quizId: '507f1f77bcf86cd799439012',
+                    attemptIndex: 0,
+                    historyVersion: 2,
                     topic: 'Database Systems',
                     difficulty: 'medium',
                     score: 80,
@@ -389,6 +393,8 @@ test('quiz history endpoint returns recent attempts and the best score for the s
                 100
             );
             assert.deepEqual(capturedPipeline[2].$facet.attempts[2].$project.quizId, { $toString: '$_id' });
+            assert.equal(capturedPipeline[1].$unwind.includeArrayIndex, 'attemptIndex');
+            assert.equal(capturedPipeline[2].$facet.attempts[2].$project.attemptIndex, 1);
         });
     } finally {
         Quiz.aggregate = originalAggregate;
@@ -432,5 +438,93 @@ test('retake endpoint returns only owned quiz questions without answer keys or a
         });
     } finally {
         Quiz.findOne = originalFindOne;
+    }
+});
+
+
+test('quiz deletion and history clearing are scoped to the signed-in owner', async () => {
+    const originalDeleteOne = Quiz.deleteOne;
+    const originalUpdateMany = Quiz.updateMany;
+    const quizId = '507f1f77bcf86cd799439012';
+    const otherQuizId = '507f1f77bcf86cd799439013';
+    const deleted = [];
+    const cleared = [];
+    Quiz.deleteOne = async filter => {
+        deleted.push(filter);
+        return { deletedCount: filter._id === quizId && filter.userId === TEST_USER_ID ? 1 : 0 };
+    };
+    Quiz.updateMany = async (filter, update) => {
+        cleared.push({ filter, update });
+        return { modifiedCount: 1 };
+    };
+    try {
+        await withTestServer(async baseUrl => {
+            const del = path => nativeFetch(`${baseUrl}/api/ai/quizzes/${path}`, { method: 'DELETE' });
+            assert.equal((await del(quizId)).status, 200);
+            assert.equal((await del(otherQuizId)).status, 404);
+            assert.equal((await del('invalid')).status, 400);
+            assert.equal((await del('history')).status, 200);
+        });
+        assert.deepEqual(deleted, [{ _id: quizId, userId: TEST_USER_ID }, { _id: otherQuizId, userId: TEST_USER_ID }]);
+        assert.deepEqual(cleared, [{ filter: { userId: TEST_USER_ID, 'attempts.0': { $exists: true } },
+            update: { $set: { attempts: [] }, $inc: { __v: 1 } } }]);
+    } finally {
+        Quiz.deleteOne = originalDeleteOne;
+        Quiz.updateMany = originalUpdateMany;
+    }
+});
+
+test('deleting one attempt preserves other attempts and rejects stale history', async () => {
+    const originalFindOne = Quiz.findOne;
+    const originalUpdateOne = Quiz.updateOne;
+    const quizId = '507f1f77bcf86cd799439012';
+    const attempts = [{ score: 20 }, { score: 60 }, { score: 100 }];
+    let updateCall;
+    let currentVersion = 3;
+    Quiz.findOne = filter => ({ select: () => ({ lean: async () =>
+        filter.userId === TEST_USER_ID && filter._id === quizId && filter.__v === currentVersion
+            ? { attempts } : null }) });
+    Quiz.updateOne = async (filter, update) => {
+        updateCall = { filter, update };
+        currentVersion += 1;
+        return { matchedCount: 1 };
+    };
+    try {
+        await withTestServer(async baseUrl => {
+            const del = path => nativeFetch(`${baseUrl}/api/ai/quizzes/${quizId}/attempts/${path}`, { method: 'DELETE' });
+            assert.equal((await del('1?version=3')).status, 200);
+            assert.equal((await del('1?version=3')).status, 409);
+            assert.equal((await del('abc?version=4')).status, 400);
+            assert.equal((await del('0')).status, 400);
+        });
+        assert.deepEqual(updateCall, {
+            filter: { _id: quizId, userId: TEST_USER_ID, 'attempts.1': { $exists: true }, __v: 3 },
+            update: { $set: { attempts: [attempts[0], attempts[2]] }, $inc: { __v: 1 } }
+        });
+    } finally {
+        Quiz.findOne = originalFindOne;
+        Quiz.updateOne = originalUpdateOne;
+    }
+});
+
+test('saved quiz listing is owner scoped and selects only summary fields', async () => {
+    const originalFind = Quiz.find;
+    const quizId = '507f1f77bcf86cd799439012';
+    let filter, fields;
+    Quiz.find = query => {
+        filter = query;
+        return { select: projection => { fields = projection; return { sort: () => ({ lean: async () =>
+            [{ _id: quizId, title: 'Saved quiz', topic: 'SQL', difficulty: 'easy' }] }) }; } };
+    };
+    try {
+        await withTestServer(async baseUrl => {
+            const response = await requestJson(`${baseUrl}/api/ai/quizzes/saved`);
+            assert.equal(response.status, 200);
+            assert.equal(response.body.quizzes[0]._id, quizId);
+        });
+        assert.deepEqual(filter, { userId: TEST_USER_ID });
+        assert.equal(fields, 'title topic difficulty createdAt');
+    } finally {
+        Quiz.find = originalFind;
     }
 });

@@ -43,6 +43,7 @@
             <a href="#quiz-history">
            Quiz History 📝
            </a>
+            <a href="#saved-quizzes">Saved Quizzes 📚</a>
             </nav>
 
         </aside>
@@ -160,10 +161,17 @@
         </article>
     </div>
 
+    <button type="button" id="clear-quiz-history" class="btn-outline history-delete" disabled>Clear All History</button>
+    <p id="quiz-management-message" role="status" aria-live="polite"></p>
     <div id="quiz-history-list">
        <p id="quiz-history-message">Quiz history is currently unavailable.</p> 
     </div>
-</section>   
+</section>
+<section id="saved-quizzes" class="dashboard-section">
+    <h2>Saved Quizzes</h2>
+    <p>Retake saved quizzes even after clearing your history.</p>
+    <div id="saved-quiz-list" aria-live="polite"></div>
+</section>
         </main>
         </div>
         <script src="script.js"></script>

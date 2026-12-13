@@ -645,8 +645,10 @@ async function loadQuizProgress() {
                 ? `${data.averageScore}%`
                 : "-";
         }
-        if (aiRecommendation && data.recommendations.length > 0) {
-            aiRecommendation.textContent = data.recommendations.join(" ");
+        if (aiRecommendation) {
+            aiRecommendation.textContent = data.recommendations?.length
+                ? data.recommendations.join(" ")
+                : "Complete your first quiz to receive personalized AI study recommendations.";
         }
     } catch (error) {
         console.error("Unable to load quiz progress:", error);
@@ -1016,6 +1018,72 @@ if (logoutButton) {
 
 // Quiz History
 const quizHistoryList = document.getElementById("quiz-history-list");
+const savedQuizList = document.getElementById("saved-quiz-list");
+const clearQuizHistory = document.getElementById("clear-quiz-history");
+const quizManagementMessage = document.getElementById("quiz-management-message");
+let quizMutationPending = false;
+
+async function deleteQuizData(endpoint, confirmation, successMessage) {
+    if (quizMutationPending || !window.confirm(confirmation)) return;
+    quizMutationPending = true;
+    const buttons = document.querySelectorAll(".history-delete");
+    buttons.forEach(button => { button.disabled = true; });
+    try {
+        await requestStudyTrackApi(endpoint, { method: "DELETE" });
+        setFormMessage(quizManagementMessage, successMessage);
+    } catch (error) {
+        setFormMessage(quizManagementMessage, error.message, true);
+    } finally {
+        await Promise.all([loadQuizHistory(), loadSavedQuizzes(), loadQuizProgress()]);
+        quizMutationPending = false;
+    }
+}
+
+function makeHistoryDeleteButton(label, endpoint, confirmation, successMessage) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "btn-outline history-delete";
+    button.textContent = label;
+    button.addEventListener("click", () => deleteQuizData(endpoint, confirmation, successMessage));
+    return button;
+}
+
+if (clearQuizHistory) {
+    clearQuizHistory.addEventListener("click", () => deleteQuizData(
+        "/api/ai/quizzes/history", "Clear all quiz scores and attempt history? Your saved quizzes will remain available.",
+        "Quiz history cleared. Saved quizzes are unchanged."));
+}
+
+async function loadSavedQuizzes() {
+    if (!savedQuizList) return;
+    try {
+        const data = await requestStudyTrackApi("/api/ai/quizzes/saved");
+        savedQuizList.replaceChildren();
+        if (!data.quizzes.length) savedQuizList.textContent = "No saved quizzes yet.";
+        data.quizzes.forEach(quiz => {
+            const card = document.createElement("article");
+            card.className = "history-card";
+            const title = document.createElement("h3");
+            title.textContent = quiz.title || quiz.topic;
+            const details = document.createElement("p");
+            details.className = "history-details";
+            details.textContent = quiz.difficulty;
+            const actions = document.createElement("div");
+            actions.className = "history-actions";
+            const retake = document.createElement("a");
+            retake.className = "btn-outline";
+            retake.href = `quiz.html?retake=${encodeURIComponent(quiz._id)}`;
+            retake.textContent = "Retake Quiz";
+            actions.append(retake, makeHistoryDeleteButton("Delete Quiz",
+                `/api/ai/quizzes/${encodeURIComponent(quiz._id)}`,
+                "Permanently delete this quiz and all its attempts? This cannot be undone.", "Quiz deleted."));
+            card.append(title, details, actions);
+            savedQuizList.appendChild(card);
+        });
+    } catch (error) {
+        savedQuizList.textContent = "Saved quizzes are currently unavailable.";
+    }
+}
 
 async function loadQuizHistory() {
     if (!quizHistoryList) return;
@@ -1026,17 +1094,18 @@ async function loadQuizHistory() {
 
         quizHistoryList.replaceChildren();
 
-        if (attempts.length === 0) {
-            quizHistoryList.textContent = "No completed quizzes yet.";
-            return;
-        }
-
+        if (clearQuizHistory) clearQuizHistory.disabled = attempts.length === 0;
         const bestScore = document.getElementById("history-best-score");
 
         if (bestScore) {
             bestScore.textContent = data.bestScore !== null
                 ? `${data.bestScore}%`
                 : "-";
+        }
+
+        if (attempts.length === 0) {
+            quizHistoryList.textContent = "No completed quizzes yet.";
+            return;
         }
 
         attempts.forEach(attempt => {
@@ -1073,12 +1142,18 @@ async function loadQuizHistory() {
                 retakeLink.href = `quiz.html?retake=${encodeURIComponent(attempt.quizId)}`;
                 retakeLink.textContent = "Retake Quiz";
                 actions.appendChild(retakeLink);
+                if (Number.isSafeInteger(attempt.attemptIndex) && Number.isSafeInteger(attempt.historyVersion)) {
+                    actions.appendChild(makeHistoryDeleteButton("Delete History Entry",
+                        `/api/ai/quizzes/${encodeURIComponent(attempt.quizId)}/attempts/${attempt.attemptIndex}?version=${attempt.historyVersion}`,
+                        "Delete this attempt? The saved quiz and other attempts will remain.", "History entry deleted."));
+                }
                 card.appendChild(actions);
             }
             quizHistoryList.appendChild(card);
         });
 
     } catch (error) {
+        if (clearQuizHistory) clearQuizHistory.disabled = true;
         quizHistoryList.textContent =
             "Quiz history is currently unavailable.";
     }
@@ -1086,6 +1161,9 @@ async function loadQuizHistory() {
 
 if (quizHistoryList) {
     loadQuizHistory();
+}
+if (savedQuizList) {
+    loadSavedQuizzes();
 }
 
 // Forgot Password
